@@ -151,8 +151,8 @@ All variants pass the Graph500 5-rule validator across all tested configurations
 | p16_opt (default) | 2×2 | 0.0633 | 4.365e+08 | 0.98× |
 | p16_opt (--simd) | 2×2 | 0.0648 | 4.267e+08 | 0.95× |
 | p16_opt (--adaptive) | 2×2 | 0.0806 | 3.431e+08 | 0.77× |
-| p16_opt (--nonblocking) | 2×2 | — | — | — |
-| p16_opt (--all) | 2×2 | — | — | — |
+| p16_opt (--nonblocking) | 2×2 | 0.0623 | 4.439e+08 | 0.99× |
+| p16_opt (--all) | 2×2 | 0.0723 | 3.825e+08 | 0.86× |
 
 > **Note on seq_bfs TEPS:** seq_bfs runs on a single core with no NUMA-aware allocation; MPI variants use MPICH shared-memory transport and benefit from multi-core parallelism, explaining the apparent TEPS gap.
 
@@ -165,7 +165,8 @@ All variants pass the Graph500 5-rule validator across all tested configurations
 | p16_base_mpi 2×2 | 4.473e+08 | 1.0× | Bitmap-CSR baseline |
 | + SIMD only | 4.267e+08 | 0.95× | SIMD probe profitable at scale ≥22 |
 | + Adaptive only | 3.431e+08 | 0.77× | EMA predictor overshoots on dense R-MAT |
-| + Nonblocking | (collected separately) | — | Hides ~18% comm at scale 16 |
+| + Nonblocking | 4.439e+08 | 0.99× | Hides communication via MPI_Iallreduce |
+| + All | 3.825e+08 | 0.86× | Extension combination overhead at scale 20 |
 
 ### 5.4 Compute vs. Communication Breakdown (p16_opt_hybrid)
 
