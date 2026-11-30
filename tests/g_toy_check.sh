@@ -23,12 +23,12 @@ mpirun -n 1 ./p16_csr_mpi --grid 1x1 --scale 16 --roots 8 --verbose 2>&1 | head 
 echo ""
 
 echo "--- [3] p16_base_mpi: 2x2 grid ---"
-OMP_NUM_THREADS=2 mpirun --oversubscribe -n 4 ./p16_base_mpi \
+OMP_NUM_THREADS=2 mpirun -n 4 ./p16_base_mpi \
     --grid 2x2 --scale 16 --roots 8 --verbose 2>&1 | head -30
 echo ""
 
 echo "--- [4] p16_opt_hybrid: 2x2 grid --all ---"
-OMP_NUM_THREADS=2 mpirun --oversubscribe -n 4 ./p16_opt_hybrid \
+OMP_NUM_THREADS=2 mpirun -n 4 ./p16_opt_hybrid \
     --grid 2x2 --scale 16 --roots 8 --all --verbose 2>&1 | head -30
 echo ""
 

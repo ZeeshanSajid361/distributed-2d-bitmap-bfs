@@ -7,6 +7,6 @@ p16_base_mpi
 p16_opt_hybrid
 graphs/snap/*.txt
 graphs/snap/*.gz
-results/
+results/bench_*.log
 *.csv
 

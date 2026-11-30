@@ -1,0 +1,13 @@
+[p16_opt_hybrid] Grid=4x4 Threads=1 V=262144 E=3264724
+  Extensions: [nonblocking] [AVX2-SIMD] [adaptive] [density-gate] 
+
+=== p16_opt_hybrid Results ===
+  Grid       : 4x4
+  Threads    : 1
+  Roots      : 8
+  Avg time   : 0.012110 s
+  Harm. TEPS : 5.392e+08
+  Compute %  : 33.2%
+  Comm %     : 66.8%
+  Mem/rank   : 2 MiB (Bitmap-CSR)
+  Validate   : PASS=8 FAIL=0

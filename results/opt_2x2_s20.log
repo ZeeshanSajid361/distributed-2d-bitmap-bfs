@@ -1,0 +1,13 @@
+[p16_opt_hybrid] Grid=2x2 Threads=4 V=1048576 E=13818846
+  Extensions: 
+
+=== p16_opt_hybrid Results ===
+  Grid       : 2x2
+  Threads    : 4
+  Roots      : 16
+  Avg time   : 0.063320 s
+  Harm. TEPS : 4.365e+08
+  Compute %  : 43.9%
+  Comm %     : 56.1%
+  Mem/rank   : 33 MiB (std CSR)
+  Validate   : PASS=16 FAIL=0

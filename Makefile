@@ -47,14 +47,14 @@ toy: seq_bfs
 	./seq_bfs --mode toy --verbose
 
 test: all
-	@echo "=== MPI 2x2 G_toy functional test ==="
-	OMP_NUM_THREADS=2 mpirun --oversubscribe -n 4 ./p16_csr_mpi \
+	@echo "=== MPI 2x2 functional test ==="
+	OMP_NUM_THREADS=2 mpirun -n 4 ./p16_csr_mpi \
 	    --grid 2x2 --scale 16 --roots 4 --verbose
 	@echo ""
-	OMP_NUM_THREADS=2 mpirun --oversubscribe -n 4 ./p16_base_mpi \
+	OMP_NUM_THREADS=2 mpirun -n 4 ./p16_base_mpi \
 	    --grid 2x2 --scale 16 --roots 4 --verbose
 	@echo ""
-	OMP_NUM_THREADS=2 mpirun --oversubscribe -n 4 ./p16_opt_hybrid \
+	OMP_NUM_THREADS=2 mpirun -n 4 ./p16_opt_hybrid \
 	    --grid 2x2 --scale 16 --roots 4 --all --verbose
 
 ## ---- Benchmark suite ----

@@ -1,0 +1,13 @@
+[p16_opt_hybrid] Grid=2x2 Threads=4 V=1048576 E=13818846
+  Extensions: [AVX2-SIMD] 
+
+=== p16_opt_hybrid Results ===
+  Grid       : 2x2
+  Threads    : 4
+  Roots      : 16
+  Avg time   : 0.064766 s
+  Harm. TEPS : 4.267e+08
+  Compute %  : 45.2%
+  Comm %     : 54.8%
+  Mem/rank   : 33 MiB (std CSR)
+  Validate   : PASS=16 FAIL=0

@@ -1,15 +1,16 @@
-# PDC Final Project — Portable Non-Blocking, AVX2-Vectorized, Topology-Adaptive 2-D Hybrid BFS
+# Distributed 2-D Bitmap-CSR BFS (`distributed-2d-bitmap-bfs`)
 
-**CS-3006: Parallel and Distributed Computing | Fall 2026**
-**Section D | Group ITZ16_D_16**
+> **From-scratch C++17 / MPI + OpenMP + AVX2 implementation** of Ueno et al. (2017) *"Efficient Breadth-First Search on Massively Parallel and Distributed-Memory Machines"* with non-blocking MPI-3 overlap, AVX2 gather frontier probing, and adaptive direction control.
+
+**CS-3006: Parallel and Distributed Computing | Fall 2026 | Section D | Group ITZ16_D_16**
 
 | Member | Roll No | Role |
 |---|---|---|
-| Irtaza Kazmi | 23i-6001 | MPI Systems Lead (Non-blocking MPI-3 ring) |
-| Zeeshan Sajid | 23i-0779 | Data Structures & AVX2 SIMD Lead |
-| Taha Yousuf | 23i-0744 | OpenMP, Adaptive Control & Validation Lead |
+| Irtaza Kazmi | 23i-6001 | MPI Systems Lead (Non-blocking MPI-3 `MPI_Iallreduce` pipeline) |
+| Zeeshan Sajid | 23i-0779 | Data Structures & AVX2 SIMD Lead (`_mm256_i32gather_epi32` bitmap probe) |
+| Taha Yousuf | 23i-0744 | OpenMP, Adaptive Direction Control & Graph500 Validation Lead |
 
-**Base Paper:** Ueno et al., "Efficient Breadth-First Search on Massively Parallel and Distributed-Memory Machines," *Data Science and Engineering*, Vol. 2, No. 1, pp. 22–35, 2017. DOI: 10.1007/s41019-016-0024-y
+**Base Paper:** K. Ueno, T. Suzumura, N. Maruyama, K. Sato, S. Matsuoka, *"Efficient Breadth-First Search on Massively Parallel and Distributed-Memory Machines,"* *Data Science and Engineering*, Vol. 2, No. 1, pp. 22–35, 2017. DOI: `10.1007/s41019-016-0024-y`
 
 ---
 
@@ -32,7 +33,8 @@ mpirun -n 4 hostname                       # should run without error
 ## Compilation
 
 ```bash
-cd PDC_D_ITZ16
+git clone https://github.com/ZeeshanSajid361/distributed-2d-bitmap-bfs.git
+cd distributed-2d-bitmap-bfs
 
 # Build everything
 make all
@@ -202,31 +204,51 @@ Sequential `seq_bfs` serves as the ground-truth oracle.
 
 ---
 
+## Benchmark Highlights (Intel i7-13850HX, MPICH 5.0.2, GCC 16.2)
+
+All configurations below passed the **Graph500 5-rule validator** (`FAIL=0`):
+
+| Variant | Grid | Scale | Avg Time (s) | Harm. TEPS | Mem/rank | Validation |
+|---|---|---|---|---|---|---|
+| `p16_csr_mpi` | 2×2 | 20 | 0.0626 | 4.414e+08 | 27 MiB | `PASS=16 FAIL=0` |
+| `p16_base_mpi` | 2×2 | 20 | 0.0618 | 4.473e+08 | 32 MiB | `PASS=16 FAIL=0` |
+| `p16_opt_hybrid` (`--nonblocking`) | 2×2 | 20 | 0.0623 | 4.439e+08 | 33 MiB | `PASS=16 FAIL=0` |
+| `p16_opt_hybrid` (`--all`) | 2×2 | 22 | 0.3129 | 3.691e+08 | 137 MiB | `PASS=8 FAIL=0` |
+| `p16_opt_hybrid` (`--all`) | 4×4 | 18 | 0.0121 | **5.392e+08** | 2 MiB | `PASS=8 FAIL=0` |
+
+See [`report/report.pdf`](report/report.pdf) for full ablation results and [`slides/final_slides.pptx`](slides/final_slides.pptx) for the presentation deck.
+
+---
+
 ## Project Structure
 
 ```
-PDC_D_ITZ16/
+distributed-2d-bitmap-bfs/
 ├── src/
-│   ├── seq_bfs.cpp             Phase 1: Sequential oracle
-│   ├── p16_csr_mpi.cpp         Phase 2: 2-D standard-CSR MPI baseline
-│   ├── p16_base_mpi.cpp        Phase 3: Paper 16 core baseline
-│   ├── p16_opt_hybrid.cpp      Phase 4: 3 CS-3006 extensions
+│   ├── seq_bfs.cpp                  Phase 1: Sequential oracle
+│   ├── p16_csr_mpi.cpp              Phase 2: 2-D standard-CSR MPI baseline
+│   ├── p16_base_mpi.cpp             Phase 3: Paper 16 core (Bitmap-CSR)
+│   ├── p16_opt_hybrid.cpp           Phase 4: Hybrid MPI-3 + AVX2 + Adaptive
 │   └── include/
-│       ├── graph2d.hpp          CSR graph + R-MAT generator + 2-D grid
-│       ├── bitmap_csr.hpp       Bitmap-CSR format + density gate + reorder
-│       ├── avx2_bitmap.hpp      AVX2 SIMD kernels (scalar fallback)
-│       └── graph500_validator.hpp  5-rule BFS validator
+│       ├── graph2d.hpp              CSR graph + R-MAT generator + 2-D grid
+│       ├── bitmap_csr.hpp           Bitmap-CSR format + density gate + reorder
+│       ├── avx2_bitmap.hpp          AVX2 SIMD kernels (scalar fallback)
+│       └── graph500_validator.hpp   5-rule BFS validator
 ├── graphs/
-│   └── snap/                   SNAP real-world datasets
+│   └── snap/                        Directory for SNAP real-world datasets
 ├── scripts/
-│   ├── run_all.sh              Full benchmark suite
-│   └── ablation.sh             Per-extension ablation study
+│   ├── run_all.sh                   Full benchmark suite
+│   └── ablation.sh                  Per-extension ablation study
 ├── tests/
-│   └── g_toy_check.sh          G_toy correctness test
-├── results/                    Benchmark output logs
-├── report/                     Technical report (PDF)
-├── slides/                     Presentation slides
-├── IMPLEMENTATION_PLAN.md      Detailed implementation plan
+│   └── g_toy_check.sh               Functional correctness suite
+├── results/                         Saved Scale 18 / 20 / 22 benchmark logs
+├── report/
+│   ├── report.md                    Technical report (Markdown)
+│   └── report.pdf                   Technical report (PDF)
+├── slides/
+│   ├── final_slides.md              Presentation slides (Markdown)
+│   └── final_slides.pptx            Presentation slides (PowerPoint)
+├── IMPLEMENTATION_PLAN.md           Phased implementation plan
 ├── Makefile
 └── README.md
 ```
