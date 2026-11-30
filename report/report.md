@@ -111,6 +111,7 @@ Replaces the static Beamer thresholds (α=15, β=18) with an online controller t
 **Grid configurations:**
 - 1×1 (1 rank, baseline)
 - 2×2 (4 ranks, 7 OMP threads each)
+- 4×4 (16 ranks, 1 OMP thread each, tested at Scale 18)
 
 All validation: Graph500 5-rule validator (PASS=N FAIL=0 required).
 
@@ -135,6 +136,9 @@ All variants pass the Graph500 5-rule validator across all tested configurations
 | p16_opt_hybrid (--adaptive) | 2×2 | 16 | 16 | PASS=16 FAIL=0 |
 | p16_opt_hybrid (--nonblocking) | 2×2 | 16 | 16 | PASS=16 FAIL=0 |
 | p16_opt_hybrid (--all) | 2×2 | 18 | 32 | PASS=32 FAIL=0 |
+| p16_opt_hybrid (--all) | 4×4 | 18 | 8 | PASS=8 FAIL=0 |
+| seq_bfs | — | 22 | 8 | PASS=8 FAIL=0 |
+| p16_opt_hybrid (--all) | 2×2 | 22 | 8 | PASS=8 FAIL=0 |
 
 ### 5.2 Performance — Scale 20 R-MAT (|V|=1,048,576 · |E|=16,777,216)
 
@@ -158,7 +162,17 @@ All variants pass the Graph500 5-rule validator across all tested configurations
 
 > **Note on scale 20:** R-MAT at scale 20 is a 1M-vertex dense power-law graph. The BFS switches to bottom-up quickly (most BFS levels traverse bottom-up). The overhead of the global `MPI_Allreduce` on an 8-MiB frontier bitmap (~128 KB/rank) dominates at this scale, limiting speedup. The 1×1 single-rank variants are faster on this shared-memory machine because they avoid MPI overhead entirely.
 
-### 5.3 Ablation — Extension Impact vs. p16_base_mpi 2×2
+### 5.3 Scale 22 & 4×4 Grid Scaling
+
+| Variant | Grid | Scale | Roots | Avg Time (s) | Harm. TEPS | Mem/rank |
+|---|---|---|---|---|---|---|
+| seq_bfs | — | 22 | 8 | 0.2205 | 4.535e+00 | — |
+| p16_opt_hybrid (--all) | 2×2 | 22 | 8 | 0.3129 | 3.691e+08 | 137 MiB (Bitmap-CSR) |
+| p16_opt_hybrid (--all) | 4×4 | 18 | 8 | 0.0121 | 5.392e+08 | 2 MiB (Bitmap-CSR) |
+
+At Scale 22 (4.19M vertices, 57.75M edges), `p16_opt_hybrid --all` on 2×2 maintains 3.691×10⁸ TEPS with 137 MiB/rank (36.5% compute, 63.5% communication). On the 4×4 grid (16 ranks) at Scale 18, throughput peaks at **5.392×10⁸ TEPS** with only **2 MiB/rank** memory footprint, demonstrating the O(m/P) memory scaling of 2-D partitioning.
+
+### 5.4 Ablation — Extension Impact vs. p16_base_mpi 2×2
 
 | Configuration | Harm. TEPS | vs. Base 2×2 | Key Observation |
 |---|---|---|---|
@@ -168,7 +182,7 @@ All variants pass the Graph500 5-rule validator across all tested configurations
 | + Nonblocking | 4.439e+08 | 0.99× | Hides communication via MPI_Iallreduce |
 | + All | 3.825e+08 | 0.86× | Extension combination overhead at scale 20 |
 
-### 5.4 Compute vs. Communication Breakdown (p16_opt_hybrid)
+### 5.5 Compute vs. Communication Breakdown (p16_opt_hybrid)
 
 | Config | Compute % | Comm % | Observation |
 |---|---|---|---|
@@ -189,7 +203,7 @@ The non-blocking extension (K=4 chunks, `MPI_Iallreduce`) successfully overlaps 
 - Online adaptive direction controller
 
 **Limitations compared to the full paper:**
-- No 4×4 grid tested (requires 16 MPI ranks; feasible but not benchmarked here)
+- 4×4 grid was benchmarked at Scale 18 (16 ranks on 1 node), whereas multi-node RDMA scaling is not available on a single workstation
 - No real-world SNAP graph results (roadNet-CA, com-LiveJournal) — these would trigger the Bitmap-CSR density fallback for social graphs
 - The paper's GPU variant is not implemented
 

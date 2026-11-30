@@ -161,6 +161,8 @@ _mm256_i32gather_epi32((int*)frontier, words, 4);  // correct!
 | p16_opt --adaptive 2×2 | 0.081 s | 3.43×10⁸ | 0.77× |
 | p16_opt --nonblocking 2×2 | 0.062 s | 4.44×10⁸ | **0.99×** |
 | p16_opt --all 2×2 | 0.072 s | 3.83×10⁸ | 0.86× |
+| p16_opt --all 2×2 (Scale 22) | 0.313 s | 3.69×10⁸ | 137 MiB/rank |
+| p16_opt --all 4×4 (Scale 18) | 0.012 s | **5.39×10⁸** | 2 MiB/rank |
 
 ### Compute vs Comm (2×2 grid)
 ```
