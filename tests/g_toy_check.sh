@@ -1,38 +1,21 @@
 #!/bin/bash
 # =============================================================================
-# g_toy_check.sh — Hand-verifiable G_toy functional test
+# g_toy_check.sh — Hand-verifiable G_toy test for ALL executables
 # CS-3006 PDC Project | Section D | ITZ16_D_16
-# Runs all 4 executables on the G_toy graph and verifies correctness
+# G_toy (data/test/g_toy.txt): 12 vertices, 18 edges, components
+# {0..8}, {9,10} and isolated vertex 11. Expected levels from root 0:
+#   L0 {0}  L1 {1,2,3,4}  L2 {5,6,7}  L3 {8}  unreached {9,10,11}
+# Every distributed run is checked by the validator (Graph500 rules + exact
+# depth equality with the sequential BFS) on all 11 non-isolated roots.
 # =============================================================================
-
-set -e
 cd "$(dirname "$0")/.."
-
-echo "============================================================"
-echo " G_toy Correctness Test Suite"
-echo " 12 vertices | 18 undirected edges | 1 isolated vertex (v=11)"
-echo "============================================================"
-echo ""
-
-echo "--- [1] Sequential BFS (G_toy mode) ---"
+make -s all || exit 1
+echo "--- [1] seq_bfs: printed levels/parents for roots 0, 8, 9 ---"
 ./seq_bfs --mode toy --verbose
-echo ""
-
-echo "--- [2] p16_csr_mpi: 1x1 grid (single rank) ---"
-mpirun -n 1 ./p16_csr_mpi --grid 1x1 --scale 16 --roots 8 --verbose 2>&1 | head -20
-echo ""
-
-echo "--- [3] p16_base_mpi: 2x2 grid ---"
-OMP_NUM_THREADS=2 mpirun -n 4 ./p16_base_mpi \
-    --grid 2x2 --scale 16 --roots 8 --verbose 2>&1 | head -30
-echo ""
-
-echo "--- [4] p16_opt_hybrid: 2x2 grid --all ---"
-OMP_NUM_THREADS=2 mpirun -n 4 ./p16_opt_hybrid \
-    --grid 2x2 --scale 16 --roots 8 --all --verbose 2>&1 | head -30
-echo ""
-
-echo "============================================================"
-echo " Test complete. All PASS = correctness verified."
-echo "============================================================"
-
+for v in "p16_csr_mpi" "p16_base_mpi" "p16_opt_hybrid --all"; do
+  for grid in 1x1 2x2 2x4; do
+    R=${grid%x*}; C=${grid#*x}
+    printf "%-26s grid %-4s : " "$v" "$grid"
+    OMP_NUM_THREADS=2 mpirun -n $((R*C)) ./$v --grid $grid --graph data/test/g_toy.txt --roots 12 | grep Validate
+  done
+done
