@@ -49,7 +49,7 @@ They are reproduced by `make bench`; raw CSVs are in [`results/final/`](results/
 
 | | Tested with |
 |---|---|
-| OS | Linux x86-64 (Kali, kernel 7.2; CI: Ubuntu 24.04) |
+| OS | Linux x86-64 (Kali, kernel 7.2; CI: Ubuntu 22.04) |
 | Compiler | GCC 16.2 (`g++`, `mpicxx`), C++17 |
 | MPI | MPICH 5.0.2 (Hydra). OpenMPI ≥ 4 also works |
 | CPU | AVX2 + POPCNT for the SIMD kernels; a scalar fallback is built without AVX2 |
