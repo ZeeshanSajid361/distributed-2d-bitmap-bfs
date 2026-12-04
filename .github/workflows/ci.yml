@@ -7,7 +7,9 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-24.04
+    # ubuntu-22.04 on purpose: MPICH 4.2 on 24.04 is built for PMIx, which its own
+    # Hydra mpirun does not provide, so every rank starts as a 1-rank singleton.
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -16,8 +18,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++ make mpich libmpich-dev python3
-          # The runner may also have Open MPI: make mpicxx and mpirun both MPICH,
-          # otherwise mpirun -n 4 starts four separate 1-rank jobs.
+          # make mpicxx and mpirun both MPICH (the image may also carry Open MPI)
           sudo update-alternatives --set mpi /usr/bin/mpicc.mpich
           sudo update-alternatives --set mpirun /usr/bin/mpirun.mpich
           mpicxx -show
