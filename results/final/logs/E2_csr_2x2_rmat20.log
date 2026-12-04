@@ -1,0 +1,13 @@
+[p16_csr_mpi] Generating R-MAT Scale=20 ef=16 Grid=2x2
+  Vertices=1048576 Edges=15701600
+  Ranks=4 Grid=2x2
+
+
+=== p16_csr_mpi Results ===
+  Grid       : 2x2
+  Threads    : 1 (no OpenMP in this baseline)
+  Roots      : 32
+  Median time: 0.032554 s
+  Mean time  : 0.036119 s
+  Harm. TEPS : 4.347e+08
+  Mem/rank   : 32.25 MiB (std CSR, rank0)

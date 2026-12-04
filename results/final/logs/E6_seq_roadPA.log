@@ -1,0 +1,10 @@
+Loading SNAP: data/snap/roadNet-PA.txt ...
+Loaded: 1088092 vertices, 1541898 edges
+
+=== Hybrid BFS (data/snap/roadNet-PA.txt) ===
+  Vertices : 1088092  Edges: 1541898
+  Roots    : 32
+  Median time: 0.038129 s
+  Mean time  : 0.038380 s
+  Harm. TEPS : 4.016e+07
+

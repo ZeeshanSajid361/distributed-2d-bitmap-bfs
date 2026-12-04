@@ -1,0 +1,18 @@
+[p16_base_mpi] grid=4x4 threads=1 V=875713 E=4322051 (data/snap/web-Google.txt)
+  config: bottom-up=ring reorder=off hub-lb=on storage=Bitmap-CSR
+
+=== p16_base_mpi results ===
+  Grid       : 4x4 x 1 threads
+  Roots      : 4
+  Median time: 0.018171 s
+  Mean time  : 0.018973 s
+  Harm. TEPS : 2.262e+08
+  Compute %  : 61.6%
+  Overlap %  : 0.0% (non-blocking post/progress)
+  Comm %     : 38.4% (exposed)
+  Imbalance %: 0.0% (use --profile)
+  Phases     : comp 12.089 ms  overlap 0.000 ms  exposed comm 7.531 ms  wait 0.000 ms (per root, max rank)
+  Levels     : TD=41 BU=20 sparse=0 (all roots)
+  Mem/rank   : 4.14 MiB max = index 0.67 + cols 2.28 + orig-IDs 0.00 + bitmaps 1.19
+  Index sum  : 10.12 MiB (CSR would need 13.36 MiB); 16/16 ranks Bitmap-CSR, max row density 74.4%
+  Setup      : 0.68 s (generate/load + reorder + distribute, untimed)

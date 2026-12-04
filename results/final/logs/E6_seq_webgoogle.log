@@ -1,0 +1,10 @@
+Loading SNAP: data/snap/web-Google.txt ...
+Loaded: 875713 vertices, 4322051 edges
+
+=== Hybrid BFS (data/snap/web-Google.txt) ===
+  Vertices : 875713  Edges: 4322051
+  Roots    : 32
+  Median time: 0.025827 s
+  Mean time  : 0.025792 s
+  Harm. TEPS : 3.207e+05
+

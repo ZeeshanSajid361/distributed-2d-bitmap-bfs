@@ -1,0 +1,18 @@
+[p16_opt_hybrid] grid=2x2 threads=4 V=1965206 E=2766607 (data/snap/roadNet-CA.txt)
+  config: bottom-up=ring reorder=dealt hub-lb=on storage=density-gate ext=[nonblocking][simd][adaptive][density-gate][dedup][sparse]
+
+=== p16_opt_hybrid results ===
+  Grid       : 2x2 x 4 threads
+  Roots      : 32
+  Median time: 0.064616 s
+  Mean time  : 0.066391 s
+  Harm. TEPS : 4.158e+07
+  Compute %  : 46.3%
+  Overlap %  : 0.0% (non-blocking post/progress)
+  Comm %     : 53.7% (exposed)
+  Imbalance %: 0.0% (use --profile)
+  Phases     : comp 41.307 ms  overlap 0.000 ms  exposed comm 47.888 ms  wait 0.000 ms (per root, max rank)
+  Levels     : TD=20427 BU=0 sparse=20427 (all roots)
+  Mem/rank   : 33.64 MiB max = index 3.75 + cols 10.61 + orig-IDs 10.61 + bitmaps 8.67
+  Index sum  : 8.03 MiB (CSR would need 14.99 MiB); 2/4 ranks Bitmap-CSR, max row density 100.0%
+  Setup      : 0.50 s (generate/load + reorder + distribute, untimed)

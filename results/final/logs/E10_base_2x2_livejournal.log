@@ -1,0 +1,18 @@
+[p16_base_mpi] grid=2x2 threads=4 V=3997962 E=34681189 (data/snap/com-lj.ungraph.txt)
+  config: bottom-up=ring reorder=dealt hub-lb=on storage=Bitmap-CSR
+
+=== p16_base_mpi results ===
+  Grid       : 2x2 x 4 threads
+  Roots      : 32
+  Median time: 0.076221 s
+  Mean time  : 0.077836 s
+  Harm. TEPS : 4.456e+08
+  Compute %  : 52.2%
+  Overlap %  : 0.0% (non-blocking post/progress)
+  Comm %     : 14.4% (exposed)
+  Imbalance %: 33.4%
+  Phases     : comp 43.284 ms  overlap 0.000 ms  exposed comm 11.961 ms  wait 27.723 ms (per root, max rank)
+  Levels     : TD=257 BU=216 sparse=0 (all roots)
+  Mem/rank   : 422.85 MiB max = index 8.10 + cols 198.79 + orig-IDs 198.79 + bitmaps 17.16
+  Index sum  : 25.03 MiB (CSR would need 30.50 MiB); 4/4 ranks Bitmap-CSR, max row density 100.0%
+  Setup      : 2.65 s (generate/load + reorder + distribute, untimed)

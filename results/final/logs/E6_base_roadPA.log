@@ -1,0 +1,18 @@
+[p16_base_mpi] grid=2x2 threads=4 V=1088092 E=1541898 (data/snap/roadNet-PA.txt)
+  config: bottom-up=ring reorder=dealt hub-lb=on storage=Bitmap-CSR
+
+=== p16_base_mpi results ===
+  Grid       : 2x2 x 4 threads
+  Roots      : 32
+  Median time: 0.091886 s
+  Mean time  : 0.092196 s
+  Harm. TEPS : 1.672e+07
+  Compute %  : 48.9%
+  Overlap %  : 0.0% (non-blocking post/progress)
+  Comm %     : 51.1% (exposed)
+  Imbalance %: 0.0% (use --profile)
+  Phases     : comp 47.104 ms  overlap 0.000 ms  exposed comm 49.293 ms  wait 0.000 ms (per root, max rank)
+  Levels     : TD=19792 BU=536 sparse=0 (all roots)
+  Mem/rank   : 18.61 MiB max = index 2.21 + cols 5.87 + orig-IDs 5.87 + bitmaps 4.67
+  Index sum  : 4.70 MiB (CSR would need 8.30 MiB); 4/4 ranks Bitmap-CSR, max row density 100.0%
+  Setup      : 0.26 s (generate/load + reorder + distribute, untimed)

@@ -1,0 +1,18 @@
+[p16_base_mpi] grid=4x4 threads=1 V=334863 E=925872 (data/snap/com-amazon.ungraph.txt)
+  config: bottom-up=ring reorder=dealt shuffle=on hub-lb=on storage=Bitmap-CSR
+
+=== p16_base_mpi results ===
+  Grid       : 4x4 x 1 threads
+  Roots      : 32
+  Median time: 0.010672 s
+  Mean time  : 0.010749 s
+  Harm. TEPS : 8.613e+07
+  Compute %  : 58.8%
+  Overlap %  : 0.0% (non-blocking post/progress)
+  Comm %     : 26.3% (exposed)
+  Imbalance %: 14.8%
+  Phases     : comp 7.098 ms  overlap 0.000 ms  exposed comm 3.173 ms  wait 1.791 ms (per root, max rank)
+  Levels     : TD=581 BU=494 sparse=0 (all roots)
+  Mem/rank   : 1.91 MiB max = index 0.24 + cols 0.45 + orig-IDs 0.45 + bitmaps 0.78
+  Index sum  : 3.83 MiB (CSR would need 5.11 MiB); 16/16 ranks Bitmap-CSR, max row density 69.3%
+  Setup      : 0.12 s (generate/load + reorder + distribute, untimed)
