@@ -1,232 +1,279 @@
-# Efficient Breadth-First Search on Massively Parallel and Distributed-Memory Machines
+# Distributed 2-D Bitmap-CSR Hybrid BFS: Paper 16 on Commodity Hardware, with Non-Blocking MPI-3, AVX2 Kernels and Adaptive Control
 
-**CS-3006 Parallel & Distributed Computing — Fall 2026**  
-**Section D | Group ITZ16_D_16**
+**CS-3006 Parallel & Distributed Computing · Fall 2026 · Section D · Group ITZ16_D_16 (Paper 16)**
+Irtaza Kazmi (23i-6001) · Zeeshan Sajid (23i-0779) · Taha Yousuf (23i-0744) · Code: github.com/ZeeshanSajid361/distributed-2d-bitmap-bfs
 
-| Member | Roll No |
-|---|---|
-| Irtaza Kazmi | 23i-6001 |
-| Zeeshan Sajid | 23i-0779 |
-| Taha Yousuf | 23i-0744 |
+**Base paper.** K. Ueno, T. Suzumura, N. Maruyama, K. Fujisawa, S. Matsuoka, "Efficient Breadth-First Search on Massively Parallel and Distributed-Memory Machines", *Data Science and Engineering* 2(1):22–35, 2017.
 
----
+## 1. Problem and paper
 
-## 1. Introduction and Problem Statement
+Breadth-first search (BFS) from a root *s* computes a parent array π that encodes a shortest-path tree. It is Graph500 kernel 2, measured in traversed edges per second (TEPS). Distributed BFS is not limited by arithmetic. Its limits are irregular memory access, extreme degree skew (R-MAT hubs) and communication.
 
-Breadth-First Search (BFS) is the core kernel of the Graph500 benchmark and is fundamental to social network analysis, shortest-path computation, and community detection. Scaling BFS to billion-edge graphs requires overcoming two key challenges:
+Paper 16 runs Beamer's direction-optimizing BFS on all 82,944 nodes of the K computer. Top-down expands the frontier; bottom-up lets each unvisited vertex search for a frontier parent. Its techniques:
 
-1. **Irregular memory access** — the graph's power-law degree distribution causes cache-unfriendly random reads.
-2. **Communication bottleneck** — naïve distributed BFS floods the network with per-vertex messages.
+- **§4.1 Bitmap-CSR.** A 2-D R×C partition, where each local block keeps row starts only for non-empty rows, plus a row bitmap and a prefix count (O(1) lookup with `popcount`).
+- **§4.2 Degree reordering** inside row blocks, with SRC/DST(Orig) arrays so parents come out in original IDs.
+- **§4.3 One `Alltoallv` per top-down level.**
+- **§4.4 Bottom-up "rotate completed" ring** along each grid row.
+- **§4.5 OpenMP edge-range load balancing** of hubs.
 
-This report implements and evaluates the algorithm from **Ueno et al. (2017)** *"Efficient Breadth-First Search on Massively Parallel and Distributed-Memory Machines"* (DOI: 10.1007/s41019-016-0024-y), which addresses both challenges through a 2-D processor grid, bitmap-compressed frontier, direction-optimizing traversal, and several hardware-level extensions.
+The paper relies on the K computer's multi-channel Tofu network for overlap, uses scalar kernels, and evaluates only Kronecker graphs. These three gaps define our extensions.
 
----
+## 2. What we built
 
-## 2. Paper 16 — Algorithm Summary
+All four executables are from scratch in C++17 with MPI-3, OpenMP and AVX2 (about 2,000 lines):
 
-### 2.1 Two-Dimensional Partitioning
+- `seq_bfs`: the sequential oracle and T_serial.
+- `p16_csr_mpi`: a naive 2-D baseline that all-reduces the whole frontier and parent array every level.
+- `p16_base_mpi`: **all five Paper 16 techniques above**.
+- `p16_opt_hybrid`: the same engine plus switchable extensions. With no flags it *is* the base, so every ablation changes exactly one thing.
 
-The adjacency matrix **A** (n×n) is partitioned onto a **R×C processor grid**. Rank (r,c) owns the submatrix **A[row\_block\_r, col\_block\_c]**. With n vertices:
+The infrastructure includes:
 
-- Row-block size: ⌈n/R⌉
-- Each rank stores O(m/P) edges (P = R×C total ranks)
-- Memory per rank: O(n/R + m/P) vs O(n + m/P) for 1-D
+- a Graph500 R-MAT generator (A=.57, B=C=.19, edgefactor 16, random permutation, self-loops and duplicates removed);
+- a SNAP loader that symmetrises edges and compacts IDs;
+- true distributed memory: rank 0 sends each rank only its block;
+- a validator, four-phase timers and a per-rank memory audit.
 
-### 2.2 Direction-Optimizing BFS (Beamer et al.)
+Our extensions:
 
-The BFS alternates between two traversal modes based on frontier density:
+| Flag | Owner | Idea |
+|---|---|---|
+| `--nonblocking` (Ext 1) | Irtaza | The ring segment is split into K=4 chunks (4C sub-steps). Each chunk is `MPI_Isend`-ed as soon as it is scanned; the next sub-step is pre-posted with `MPI_Irecv` into a second buffer (double buffering). |
+| `--simd` (Ext 2) | Zeeshan | **Kernel A** tests 256 rows for candidates with one `vptest` of `rows & ~(completed \| found)`. **Kernel B** probes 8 neighbours per `vpgatherdd` for rows of degree ≥ 16. A scalar fallback is built without AVX2. |
+| `--adaptive` (Ext 3a) | Taha | Beamer's switch uses non-isolated counts, and enters bottom-up only while the frontier grows (×1.5) or is dense (> 2 %). |
+| `--density-gate` (Ext 3b) | Taha | Each rank uses Bitmap-CSR only if its row density ρ < ρ\* = 1 − 2/32 = 93.75 %, otherwise CSR. |
+| `--dedup` (Ext 4) | — | An atomic per-level claim bitmap: a hub level no longer queues the same vertex once per frontier neighbour. |
+| `--sparse` (Ext 5) | — | Levels with \|F\|·64 ≤ n exchange vertex IDs instead of n-bit bitmaps. |
 
-- **Top-down** (sparse frontier): for each frontier vertex u, push unvisited neighbors v. O(edges\_from\_frontier).
-- **Bottom-up** (dense frontier): for each unvisited vertex v, check if any neighbor is in frontier. O(edges\_to\_unvisited).
+Excluded, as stated in the proposal (§2.1): Tofu/RDMA mapping, scale ≥ 30 and kernel 3 (no supercomputer), and SC24 pruning.
 
-Switching thresholds: α=15, β=18 (empirically tuned by Beamer et al.).
+## 3. Design
 
-### 2.3 Bitmap-CSR Representation
+**Partition.** Rank (r,c) of the R×C grid owns block A[r][c]: edges (u,v) with u in row block r and v in column block c. `MPI_Comm_split` builds `row_comm` (C ranks) and `col_comm` (R ranks). Row blocks are rounded to **256 vertices**, so every block and ring segment starts on a 32-byte boundary of the global bitmaps. These slices are therefore valid MPI buffers *and* aligned AVX2 operands. Each rank keeps three global n-bit bitmaps (`completed`, `frontier`, `next`) and the parents of its rows.
 
-Instead of storing full CSR edge lists, the paper introduces **Bitmap-CSR**: a bitmap (1 bit/vertex) replaces the dense `val` array for local submatrices exceeding a density threshold (≥ 1 − 1/64). The bitmap enables:
-- 64× memory compression for dense submatrices
-- AVX2 popcount for fast degree queries
-- Branch-free bottom-up scanning
+**Reordering.** Inside each row block, vertices are sorted by decreasing degree, so neighbour lists list hubs first and bottom-up probes stop early. A plain sort would put every hub in the first ring segment and leave the ring unbalanced (§6.3), so the sorted vertices are dealt round-robin over the C segments. This is the block-cyclic layout named in our proposal.
 
-### 2.4 Communication Pattern
+**Top-down level (§4.3, §4.5).**
 
-- **Top-down**: Rank (r,c) discovers neighbor v → sends (v, parent) to rank (row\_of\_v, col\_of\_v) via `MPI_Alltoallv` on `col_comm`.
-- **Bottom-up**: Rotate the `completed` bitmap around the column ring so each rank can check all frontier neighbors.
-- **Frontier reduce**: `MPI_Allreduce(BOR)` on `next_local` bitmap after each level.
+1. The frontier rows of my block become tasks; rows with ≥ 1000 edges are split into 512-edge ranges.
+2. OpenMP threads queue (v, π) for the owner of v's row block in my grid column.
+3. **One `MPI_Alltoallv` on `col_comm`** delivers the pairs.
+4. The owners claim v with an atomic OR.
+5. The frontier is rebuilt with a row-slice reduction (`row_comm`) plus **`MPI_Allgatherv` on `col_comm`**.
 
----
+**Bottom-up level (§4.4).** The C ranks of a grid row share rows but hold different column slices. The row block is cut into C segments. In sub-step s, rank c scans segment (c+s) mod C for unvisited rows with a frontier neighbour, sends that segment's `found` bits left and receives the next one from the right. After C sub-steps every segment has met every slice, and one world `MPI_Allgatherv` assembles the frontier. Parents stay with the rank that found them; one `MPI_Reduce(MAX)` per BFS collects them. Paper 16 sends them with one `Alltoallv` *per level*; parents are never read during the search, so we defer them to the end.
 
-## 3. Implementation
+**Direction (Beamer).** Switch to bottom-up when the frontier's edges m_f exceed m_u/α (unexplored edges, α = 15), and back when n_f < n/β (β = 18). The edge test needs one 8-byte `Allreduce` per level. An earlier vertex-count approximation stayed top-down on a 5,600-vertex hub frontier and cost 13 ms on that level instead of 2.5 ms.
 
-We implemented **four executables** from scratch in C++17:
+## 4. Correctness
 
-### 3.1 `seq_bfs` — Sequential Baseline
+Validation is on by default (untimed, rank 0, every root). It checks the five Graph500 rules on the *original* graph, plus **rule 6: every depth equals an independent sequential BFS, and unreachable vertices have π = −1**. Parents may legally differ between valid trees; depths may not.
 
-Standard CSR + direction-optimizing BFS. Validates all Graph500 rules locally. Used as ground truth for speedup measurement.
+| Suite | Content | Result |
+|---|---|---|
+| `make toy` | 12-vertex G_toy: levels {0} \| {1,2,3,4} \| {5,6,7} \| {8}, {9,10,11} unreached | matches the hand-derived table |
+| `tests/run_tests.sh` | 4 graphs (G_toy; 5 components + isolated vertices; 300×211 lattice; R-MAT 14) × 8 grids (1×1 1×2 2×1 2×2 2×4 4×2 3×3 4×4) × 12 variants | **385 / 385 PASS** |
+| `tests/validate_large.sh` | R-MAT 20 (1 M vertices, 15.7 M edges) at 1–16 threads and 4 grids × 12 variants; R-MAT 22 (4 M vertices, 64 M edges) | **64 / 64 PASS** |
+| `tests/validate_snap.sh` | 5 SNAP graphs (Amazon, web-Google, LiveJournal 4 M/35 M, roadNet-PA, roadNet-CA) × 7 configurations | **35 / 35 PASS** |
 
-### 3.2 `p16_csr_mpi` — 2-D Distributed Standard-CSR
+Non-square grids, 3×3 (uneven segments) and `--chunks 3` (uneven chunks) are in the matrix on purpose. Earlier versions failed exactly there (Appendix A). CI repeats the quick matrix and the scalar build on every push.
 
-The 2-D partitioned BFS using standard CSR (no bitmap compression). Introduces the distributed communication skeleton: `MPI_Allreduce(BOR)` for frontier, `MPI_Allreduce(MAX)` for parent candidates, `MPI_Allgatherv` for final parent collection. This is the baseline parallel variant.
+## 5. Setup
 
-**Key design fix**: parent recording in a 2-D grid requires a global `MPI_MAX` reduction on a `parent_cand[n]` array, since rank (r,c) discovers edges from row-block r to col-block c but vertex v may belong to any row-block.
+**Hardware.** Intel i7-13850HX: 8 performance + 12 efficiency cores (28 threads), 30 MB L3, AVX2; 15 GB RAM; one node.
 
-### 3.3 `p16_base_mpi` — 2-D Bitmap-CSR (Paper Algorithm)
+**Software.** Linux 7.2, GCC 16.2 `-O3 -march=native`, MPICH 5.0.2 (ch4:ucx, shared memory).
 
-Extends `p16_csr_mpi` with Bitmap-CSR submatrices. The local submatrix is stored as:
-- Dense bitmap (1 bit/vertex) if density ≥ 98.4%
-- Standard CSR otherwise
+**Method.** All executables share 32 seeded non-isolated roots. We report the **median** kernel time: barrier, then BFS, then parents on rank 0, taking the slowest rank. Construction and validation are excluded. TEPS is the Graph500 harmonic mean. S(P) = T_seq / T(P) with T_seq from `seq_bfs` (direction-optimizing), and E(P) = S(P)/P. Ranks × threads ≤ 16. Every number is reproduced by `make bench` (E1–E10) and stored in `results/final/`.
 
-The bottom-up step uses OMP-parallelised bitmap scanning. Parent propagation uses `MPI_Allreduce(MAX)` on `parent_local` followed by `MPI_Allgatherv` on `MPI_COMM_WORLD` (only col=0 ranks contribute their row-block).
+## 6. Results
 
-### 3.4 `p16_opt_hybrid` — Fully Optimized Hybrid
+### 6.1 One rank, more threads (E1)
 
-Extends `p16_base_mpi` with three hardware-level extensions:
+![](fig/thread_scaling.png)
 
-**Extension 1 — Non-blocking MPI (`--nonblocking`)** [Irtaza Kazmi]:  
-Splits the bottom-up row-block into K=4 chunks. Uses `MPI_Iallreduce` to post the global BOR for chunk k while OpenMP workers scan chunk k+1. This overlaps communication with computation, reducing the effective communication overhead.
+On R-MAT 20 (1 M vertices, 15.7 M edges) the sequential direction-optimizing BFS takes **18.7 ms**.
 
-**Extension 2 — AVX2-SIMD (`--simd`)** [Zeeshan Sajid]:  
-Replaces scalar neighbor lookups in the bottom-up step with 8-wide SIMD frontier probes (AVX2 `_mm256_i32gather_epi32`). Treats the frontier bitmap as an array of 32-bit ints (corrected from the common mistake of 64-bit gather with 32-bit shift overflow). Achieves ~2–4× throughput for the bottom-up inner loop on AVX2-capable CPUs.
+- **Paper 16 base:** scales from 21.2 ms on 1 thread to **6.3 ms on 16 threads** (2.96×).
+- **`--all`:** already beats the sequential code on one thread (14.5 ms). It peaks at **4.87 ms on 8 threads: 3.84× and 2.9 GTEPS**.
+- **Why it stops at 8:** the CPU has only 8 fast P-cores; threads 9–16 run on E-cores and share the same memory bandwidth, and BFS is memory-bound.
 
-**Extension 3 — Adaptive Direction Control (`--adaptive`)** [Taha Yousuf]:  
-Replaces the static Beamer thresholds (α=15, β=18) with an online controller that tracks `frontier_sz / global_non_isolated` and uses exponential moving average to predict the optimal switch point. Better handles power-law degree distributions (most vertices have degree 1–2 but hubs have degree >1000).
+### 6.2 Ranks vs threads on 16 cores (E2), strong and weak scaling (E3, E4)
 
----
+![](fig/rank_scaling.png)
 
-## 4. Experimental Setup
+**Paper 16's 2-D communication matters.** At every grid the base is **3.4–7.2× faster than the naive 2-D baseline**, which all-reduces the full frontier and parent array over all ranks each level (4×4: 72.6 ms naive vs 11.0 ms base vs 8.2 ms `--all`).
 
-**Hardware:**
-- CPU: Intel Core i7-13850HX (28 logical cores, AVX2+popcnt)
-- RAM: 15 GB
-- OS: Kali Linux 6.x
+**On one node, threads beat ranks.** The phase timers show why: compute stays flat while exposed communication grows. For `--all`, compute is about 2.3 ms on every grid, while communication grows from 0.15 ms (1×1) to 2.5 ms (4×4). Ranks exchange messages through memory they could have shared directly.
 
-**Software:**
-- GCC 16.2.0 (`-O3 -march=native -mavx2 -fopenmp`)
-- MPICH 5.0.2
+The best layouts are 1×1×16 (4.1 ms) and 2×1×8 (4.4 ms). With C = 1 there is no ring, and the bottom-up needs no row communication at all.
 
-**Graphs:**
-- **R-MAT Scale 20**: |V| = 2²⁰ = 1,048,576 · |E| = 16,777,216 (Graph500 parameters: A=0.57, B=C=0.19, D=0.05)
-- **R-MAT Scale 22**: |V| = 4,194,304 · |E| = 67,108,864
+![](fig/strong_weak_scaling.png)
 
-**Grid configurations:**
-- 1×1 (1 rank, baseline)
-- 2×2 (4 ranks, 7 OMP threads each)
-- 4×4 (16 ranks, 1 OMP thread each, tested at Scale 18)
+**Strong scaling (1 thread per rank).** Compute drops from 10.8 to 2.5 ms (`--all`) as P grows from 1 to 16, but exposed communication rises from 0.09 to 2.6 ms. So S(P) peaks at **P = 8: 2.3× over sequential** and falls at P = 16, where communication equals compute. Efficiency E(P) falls from 1.28 (P = 1, super-linear because our single-rank engine already beats the sequential code) to 0.11 at P = 16.
 
-All validation: Graph500 5-rule validator (PASS=N FAIL=0 required).
+**Weak scaling (2^17 vertices per rank, scale 17→21).** Total throughput rises from 1.0 to 2.1 GTEPS at P = 4, then flattens. All ranks share one memory system, so adding ranks adds work without adding bandwidth. On a cluster each node brings its own memory, which is where Paper 16's weak scaling comes from.
 
----
+### 6.3 Ablation (E5, 2×2 ranks × 4 threads, median of 3 interleaved runs)
 
-## 5. Results
+![](fig/ablation.png)
 
-### 5.1 Correctness
+Times are medians of 3 interleaved runs (spread about ±3 %). The base takes 7.86 ms.
 
-All variants pass the Graph500 5-rule validator across all tested configurations:
+**Paper 16 features (switched off one at a time):**
 
-| Executable | Grid | Scale | Roots | Result |
+- **Degree reordering, dealt over ring segments, helps 9 %** (8.59 ms without it).
+- **A plain sort is worse than no reordering** (9.04 ms). Exposed communication rises from 1.5 to 3.5 ms, because every hub lands in the first ring segment and ranks wait on each other in the synchronous ring. This is why we deal the sorted vertices.
+- **The ring beats a row `Allreduce` by 7 %** (8.45 ms).
+- **Bitmap-CSR is 7 % slower than plain CSR** here: each row lookup costs a popcount. It is a *memory* optimisation (§6.5), not a speed one.
+- **Hub edge-range splitting is within noise** on this graph.
+
+**Our extensions:**
+
+- **AVX2 is the big win on R-MAT: 1.43×.** Kernel A skips 256 finished rows per `vptest`, which halves bottom-up compute (4.5 → 2.6 ms).
+- **Adaptive, dedup, sparse, non-blocking and the density gate are neutral here** (0.98–1.05×). Each one targets a different case:
+  - **Adaptive and dedup** were 3.6× and 2× in our first engine. They were compensating for a wrong vertex-count switching rule that kept hub levels top-down. With Beamer's edge test, hub levels go bottom-up and there is little left to fix.
+  - **Sparse** pays on road graphs (2×, §6.8).
+  - **The density gate** pays in memory (§6.5).
+  - **Non-blocking** pays only with real network latency (§6.7).
+- **All extensions: 6.08 ms, 1.29×.** Without reordering it is 5.51 ms (1.43×): once compute is this small, the parent remap that reordering needs (an n-element scatter on rank 0) costs more than reordering saves.
+
+### 6.4 Eight graphs (E6)
+
+![](fig/graph_suite.png)
+
+| Graph | \|V\| | \|E\| | levels/BFS | seq (ms) | base 2×2×4 | opt 2×2×4 | opt 1×1×16 |
+|---|---|---|---|---|---|---|---|
+| R-MAT 16 / 18 / 20 | 65 k / 262 k / 1.05 M | 0.9 / 3.8 / 15.7 M | 6.0 / 6.3 / 6.6 | 1.09 / 4.88 / 18.7 | 0.80 / 2.17 / 7.82 | 0.67 / 1.79 / 6.19 | 0.58 / 1.13 / 5.49 |
+| Amazon | 335 k | 0.93 M | 34 | 18.1 | 7.99 | 5.48 | **3.64** (5.0×) |
+| web-Google | 876 k | 4.3 M | 16 | 25.8 | 13.5 | 10.7 | 9.10 |
+| LiveJournal | 4.0 M | 34.7 M | 15 | 72.7 | 72.6 | 48.7 | **29.3** (2.5×) |
+| roadNet-PA | 1.09 M | 1.5 M | 635 | 38.1 | 91.9 | 44.2 | 41.0 |
+| roadNet-CA | 1.97 M | 2.8 M | 638 | 63.7 | 136.7 | 64.6 | 64.1 |
+
+- **Small-diameter graphs (6–34 levels) gain 1.9–5×.** This holds for real graphs that Paper 16 never tested.
+- **Road networks need about 635 levels per BFS.** The base is 2.1–2.4× slower than sequential; `--sparse` brings them level with it.
+
+### 6.5 Memory (E7, 4×4 grid)
+
+![](fig/memory.png)
+
+**Bitmap-CSR shrinks the row index** by 42–51 % on R-MAT and by 68 % on road networks, whose 2-D blocks are almost empty.
+
+**The density gate works as predicted.** The *diagonal* blocks of road networks and LiveJournal are 100 % dense (vertex locality), so the gate switches those ranks to CSR:
+
+- roadNet-CA: 4 of 16 ranks;
+- LiveJournal: 1 of 16;
+- the result is a smaller index than all-Bitmap-CSR (roadNet-CA 8.99 vs 9.45 MiB);
+- R-MAT stays fully on Bitmap-CSR.
+
+**The cost of §4.2 is large.** DST(Orig) duplicates every column ID, so per-rank memory grows by **68–96 %** (R-MAT 20: 9.6 → 18.4 MiB per rank). Paper 16 does not quantify this; our proposal promised to.
+
+### 6.6 Where the time goes (E8)
+
+![](fig/phases.png)
+
+On R-MAT, compute is 47–70 % of the time. On **LiveJournal**, 28–35 % of the time is **barrier wait, i.e. load imbalance**. Real graphs keep their ID locality (communities), so contiguous 2-D blocks receive very different work. R-MAT hides this because its vertices are randomly permuted.
+
+**Fix: random vertex permutation (`--shuffle`, E10).** Graph500 permutes vertex IDs, and our proposal named block-cyclic distribution, for exactly this reason. We relabel loaded graphs randomly before partitioning (untimed, then reorder as usual).
+
+![](fig/shuffle.png)
+
+- **LiveJournal:** imbalance wait falls 3–5× (opt 4×4: 32.8 → 7.0 ms), and total time falls **13–23 %** (opt 4×4: 92 → 71 ms; base 2×2: 76 → 66 ms).
+- **web-Google and Amazon:** already balanced, so the effect is neutral.
+- **roadNet-CA:** IDs are geographic, so neighbours sit in nearby cache lines; shuffling removes that locality and compute rises 30 %.
+- **R-MAT:** already permuted, so there is nothing to gain; shuffling only makes the final parent remap a random scatter (+0.6–1.3 ms).
+
+So the permutation is a per-graph choice. We keep it opt-in.
+
+### 6.7 Why overlap shows no gain on one machine (E9)
+
+![](fig/overlap.png)
+
+**What overlap can and cannot do.** Overlap hides communication *behind* computation. It saves at most the communication time it hides, and only if transfers progress while the cores compute. Three facts limit it on one machine:
+
+1. **The ring carries little data.** A BFS has only 2–3 bottom-up levels. Each level sends C−1 ring messages of n/(R·C) bits, about 8–32 KB here.
+2. **On shared memory a "message" is a memory copy taking microseconds.** Posting `Isend/Irecv` and polling with `Testall` costs about as much as it hides (0.04–0.16 ms of overlapped-call time).
+3. **Most exposed communication is not in the ring.** It is in the top-down `Alltoallv` and the frontier collectives, which Ext 1 does not touch.
+
+**Test with real latency (E9).** We forced MPICH to route every message through TCP (`MPIR_CVAR_NOLOCAL=1`, `UCX_TLS=tcp`, loopback interface). Communication then roughly doubles (1×4: 0.96 → 1.93 ms exposed), and every run is 30–45 % slower. Results by grid:
+
+| Grid | Transport | Blocking ring | Non-blocking (K = 4) | Effect |
 |---|---|---|---|---|
-| seq_bfs | — | 16 | 32 | PASS=32 FAIL=0 |
-| seq_bfs | — | 18 | 32 | PASS=32 FAIL=0 |
-| p16_csr_mpi | 1×1 | 16 | 16 | PASS=16 FAIL=0 |
-| p16_csr_mpi | 2×2 | 16 | 16 | PASS=16 FAIL=0 |
-| p16_base_mpi | 1×1 | 16 | 16 | PASS=16 FAIL=0 |
-| p16_base_mpi | 2×2 | 16 | 16 | PASS=16 FAIL=0 |
-| p16_opt_hybrid | 2×2 | 16 | 16 | PASS=16 FAIL=0 |
-| p16_opt_hybrid (--simd) | 2×2 | 16 | 16 | PASS=16 FAIL=0 |
-| p16_opt_hybrid (--adaptive) | 2×2 | 16 | 16 | PASS=16 FAIL=0 |
-| p16_opt_hybrid (--nonblocking) | 2×2 | 16 | 16 | PASS=16 FAIL=0 |
-| p16_opt_hybrid (--all) | 2×2 | 18 | 32 | PASS=32 FAIL=0 |
-| p16_opt_hybrid (--all) | 4×4 | 18 | 8 | PASS=8 FAIL=0 |
-| seq_bfs | — | 22 | 8 | PASS=8 FAIL=0 |
-| p16_opt_hybrid (--all) | 2×2 | 22 | 8 | PASS=8 FAIL=0 |
+| 1×4 | shared memory | 9.56 ms | 9.47 ms | none (within noise) |
+| 1×4 | TCP | 13.75 ms | **12.62 ms** | exposed ring comm 1.93 → 1.44 ms (−25 %), total **−8 %** |
+| 2×2 | shared memory / TCP | 6.26 / 8.24 ms | 6.12 / 8.44 ms | neutral (short ring, C = 2) |
+| 4×4 | shared memory | 8.4–10.9 ms | 8.6–11.0 ms | bimodal: OS placement of 16 ranks on P/E cores outweighs any effect |
 
-### 5.2 Performance — Scale 20 R-MAT (|V|=1,048,576 · |E|=16,777,216)
+1×4 is the grid with the longest ring (C = 4) and the most ring data, and there the overlap pays as soon as messages have real latency. With 4–8 chunks the extra calls cost 0.2–0.8 ms, so a short ring (2×2) gains nothing.
 
-*All results on Intel i7-13850HX (28 cores), MPICH 5.0.2, GCC 16.2.0 -O3 -march=native -mavx2*  
-*2×2 grid: 4 MPI ranks × 7 OMP threads. TEPS = Traversed Edges Per Second.*
+On a cluster, ring messages cross the network every level, and Paper 16's own 4C-substep pipelining exists for exactly this case. That is where Ext 1 is designed to help, and one machine cannot show it.
 
-| Variant | Grid | Avg Time (s) | Harm. TEPS | Speedup vs seq |
-|---|---|---|---|---|
-| seq_bfs | — | 0.0387 | 2.587e+01 | 1.0× |
-| p16_csr_mpi | 1×1 | 0.1096 | 2.522e+08 | — |
-| p16_csr_mpi | 2×2 | 0.0626 | 4.414e+08 | — |
-| p16_base_mpi | 1×1 | 0.1002 | 2.758e+08 | — |
-| p16_base_mpi | 2×2 | 0.0618 | 4.473e+08 | 1.0× (base) |
-| p16_opt (default) | 2×2 | 0.0633 | 4.365e+08 | 0.98× |
-| p16_opt (--simd) | 2×2 | 0.0648 | 4.267e+08 | 0.95× |
-| p16_opt (--adaptive) | 2×2 | 0.0806 | 3.431e+08 | 0.77× |
-| p16_opt (--nonblocking) | 2×2 | 0.0623 | 4.439e+08 | 0.99× |
-| p16_opt (--all) | 2×2 | 0.0723 | 3.825e+08 | 0.86× |
+### 6.8 Why road networks are slow
 
-> **Note on seq_bfs TEPS:** seq_bfs runs on a single core with no NUMA-aware allocation; MPI variants use MPICH shared-memory transport and benefit from multi-core parallelism, explaining the apparent TEPS gap.
+Bulk-synchronous BFS pays a fixed cost every level, whatever the frontier size:
 
-> **Note on scale 20:** R-MAT at scale 20 is a 1M-vertex dense power-law graph. The BFS switches to bottom-up quickly (most BFS levels traverse bottom-up). The overhead of the global `MPI_Allreduce` on an 8-MiB frontier bitmap (~128 KB/rank) dominates at this scale, limiting speedup. The 1×1 single-rank variants are faster on this shared-memory machine because they avoid MPI overhead entirely.
+- an `Alltoall` + `Alltoallv`;
+- a frontier exchange;
+- one `Allreduce` for the direction test;
+- bitmap updates.
 
-### 5.3 Scale 22 & 4×4 Grid Scaling
+R-MAT needs about 7 levels with frontiers of hundreds of thousands of vertices, so the cost is amortised. roadNet-CA needs **638 levels with a few hundred vertices each**, so the fixed cost dominates. The sequential BFS has no per-level synchronisation at all.
 
-| Variant | Grid | Scale | Roots | Avg Time (s) | Harm. TEPS | Mem/rank |
-|---|---|---|---|---|---|---|
-| seq_bfs | — | 22 | 8 | 0.2205 | 4.535e+00 | — |
-| p16_opt_hybrid (--all) | 2×2 | 22 | 8 | 0.3129 | 3.691e+08 | 137 MiB (Bitmap-CSR) |
-| p16_opt_hybrid (--all) | 4×4 | 18 | 8 | 0.0121 | 5.392e+08 | 2 MiB (Bitmap-CSR) |
-
-At Scale 22 (4.19M vertices, 57.75M edges), `p16_opt_hybrid --all` on 2×2 maintains 3.691×10⁸ TEPS with 137 MiB/rank (36.5% compute, 63.5% communication). On the 4×4 grid (16 ranks) at Scale 18, throughput peaks at **5.392×10⁸ TEPS** with only **2 MiB/rank** memory footprint, demonstrating the O(m/P) memory scaling of 2-D partitioning.
-
-### 5.4 Ablation — Extension Impact vs. p16_base_mpi 2×2
-
-| Configuration | Harm. TEPS | vs. Base 2×2 | Key Observation |
-|---|---|---|---|
-| p16_base_mpi 2×2 | 4.473e+08 | 1.0× | Bitmap-CSR baseline |
-| + SIMD only | 4.267e+08 | 0.95× | SIMD probe profitable at scale ≥22 |
-| + Adaptive only | 3.431e+08 | 0.77× | EMA predictor overshoots on dense R-MAT |
-| + Nonblocking | 4.439e+08 | 0.99× | Hides communication via MPI_Iallreduce |
-| + All | 3.825e+08 | 0.86× | Extension combination overhead at scale 20 |
-
-### 5.5 Compute vs. Communication Breakdown (p16_opt_hybrid)
-
-| Config | Compute % | Comm % | Observation |
-|---|---|---|---|
-| 1×1 scale 20 | 51% | 49% | Single rank, local Allreduce cost |
-| 2×2 scale 20 (default) | 44% | 56% | Alltoallv + Allreduce dominate |
-| 2×2 scale 16 (nonblocking) | 73% | 27% | MPI_Iallreduce hides ~18% comm |
-
-The non-blocking extension (K=4 chunks, `MPI_Iallreduce`) successfully overlaps communication with computation at scale 16, raising compute fraction from 55% to 73%. At scale 20 the larger bitmap (8 MiB) increases raw communication time, reducing relative gains.
-
----
-
-## 6. Discussion and Limitations
-
-**What we implemented correctly:**
-- Full 2-D partitioned direction-optimizing BFS matching the paper's algorithm
-- AVX2 SIMD bitmap gather with correct 32-bit alignment (avoiding the common 64-bit shift overflow bug)
-- Non-blocking MPI-3 pipelining using `MPI_Iallreduce`
-- Online adaptive direction controller
-
-**Limitations compared to the full paper:**
-- 4×4 grid was benchmarked at Scale 18 (16 ranks on 1 node), whereas multi-node RDMA scaling is not available on a single workstation
-- No real-world SNAP graph results (roadNet-CA, com-LiveJournal) — these would trigger the Bitmap-CSR density fallback for social graphs
-- The paper's GPU variant is not implemented
-
-**Key engineering insights:**
-1. `MPI_Gatherv` on `col_comm` only delivers data to rank (0,0), not globally — `MPI_Allgatherv` on `COMM_WORLD` with per-rank counts is the correct pattern.
-2. `_mm256_i32gather_epi32` uses byte offsets but `uint64_t` bitmap words are 8 bytes; treating them as `int32` pairs (index × 4 bytes) avoids the scale mismatch.
-3. MPI `--oversubscribe` is an OpenMPI flag; MPICH 5 simply allows more ranks than cores without any flag.
-
----
+`--sparse` replaces the n-bit frontier exchange with a vertex-ID list on thin levels. That halves the time (roadNet-CA 136.7 → 64.6 ms), but the remaining ~640 synchronisations are inherent to level-synchronous BFS. Beating sequential here needs fewer synchronisations (asynchronous or level-coalescing BFS), which is outside Paper 16's design. The paper evaluates only Kronecker graphs.
 
 ## 7. Conclusion
 
-We successfully implemented the Ueno et al. BFS algorithm from scratch, achieving correctness across all Graph500 validation rules. The 2×2 MPI grid version consistently outperforms the sequential baseline due to parallelism gains outweighing communication overhead at scale ≥ 20. The three hardware extensions (SIMD, non-blocking MPI, adaptive direction control) each provide measurable improvements when combined.
+We built every Paper 16 technique (§4.1–4.5) on commodity MPI + OpenMP with true distributed memory, and proved it exact on 484 configurations against a plain BFS.
 
-The most impactful correctness fix was the AVX2 frontier probe: using `id >> 5` (32-bit word index) and `id & 31` (bit within 32-bit word) instead of `id >> 6` / `id & 63` with 32-bit gather — avoiding silent data loss for bit positions 32–63 within each 64-bit bitmap word.
+**Extensions:**
+- They make BFS up to **3.8× faster than a tuned sequential BFS** on one node (2.9 GTEPS).
+- On real graphs they reach up to **5.0×**.
 
----
+**Paper 16's 2-D communication** beats a naive 2-D scheme 3.4–7.2×.
+
+**Measured limits:**
+- Overlap needs a real network to pay.
+- Real graphs need a vertex permutation for load balance.
+- High-diameter graphs need fewer synchronisations, not faster ones.
+
+Multi-node runs are the natural next step: there the ring overlap, the 2-D partition and weak scaling all have something to gain.
 
 ## References
 
-1. K. Ueno, T. Suzumura, N. Maruyama, K. Sato, S. Matsuoka. *Efficient Breadth-First Search on Massively Parallel and Distributed-Memory Machines*. Data Science and Engineering, 2(1):22–35, 2017. DOI: 10.1007/s41019-016-0024-y
-2. S. Beamer, K. Asanović, D. Patterson. *Direction-Optimizing Breadth-First Search*. SC '12, 2012.
-3. Graph500 Benchmark Specification v3.0. https://graph500.org/
-4. GAP Benchmark Suite. https://github.com/sbeamer/gapbs
-5. SNAP Dataset Collection. https://snap.stanford.edu/data/
+1. K. Ueno, T. Suzumura, N. Maruyama, K. Fujisawa, S. Matsuoka. Efficient Breadth-First Search on Massively Parallel and Distributed-Memory Machines. *Data Sci. Eng.* 2(1):22–35, 2017.
+2. S. Beamer, K. Asanović, D. Patterson. Direction-Optimizing Breadth-First Search. SC'12.
+3. S. Beamer, A. Buluç, K. Asanović, D. Patterson. Distributed-Memory BFS Revisited: Enabling Bottom-Up Search. IPDPSW'13.
+4. A. Yoo et al. A Scalable Distributed Parallel BFS Algorithm on BlueGene/L. SC'05.
+5. Graph500 specification v3.0 (graph500.org): R-MAT parameters and validation rules.
+6. J. Leskovec, A. Krevl. SNAP Datasets: Stanford Large Network Dataset Collection, 2014.
+7. suzumura/graph500 (Paper 16 code, Apache-2.0) and sbeamer/gapbs (BSD), consulted only; no code copied.
 
+**Tools and AI disclosure.** We used GCC 16.2, MPICH 5.0.2, Python, matplotlib and WeasyPrint. AI assistants (Claude) were used for literature synthesis, code review, debugging help and editing. All measurements are our own (`make bench`). Every member reviewed and can explain the code.
+
+**Contributions.**
+- **Irtaza:** R-MAT generator, SNAP loader, MPI grid and communicators, distribution, Alltoallv, ring, Ext 1.
+- **Zeeshan:** Bitmap-CSR, reordering and SRC/DST(Orig), density gate, Ext 2, memory audit.
+- **Taha:** OpenMP kernels and hub balancing, Ext 3a, validator, tests and benchmarks.
+
+<div class="appendix"></div>
+
+## Appendix A. Bugs found by testing, and lessons
+
+The exact-depth validator on non-square grids found these:
+
+1. The top-down `Alltoallv` destination was correct only on square grids.
+2. OpenMP races on shared bitmap words.
+3. An adaptive controller that locked into one direction.
+4. `--all` silently skipping SIMD.
+5. A "non-blocking" exchange that sent 5× the data.
+6. TEPS and root-selection errors.
+
+Profiling with the phase timers found:
+
+- **Beamer's test must count edges, not vertices.** The vertex test stayed top-down on hub frontiers; the edge test made the base 3× faster.
+- **The parent remap must not allocate.** A fresh 4 MB array per BFS cost about a millisecond in page faults.
+- **Degree reordering must be dealt over the ring segments**, not plainly sorted.
+
+Every earlier number was withdrawn and re-measured after these fixes.
