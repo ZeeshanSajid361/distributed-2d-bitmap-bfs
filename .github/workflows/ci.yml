@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MPICH and toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ make mpich libmpich-dev python3
+
+      - name: Build (warnings are errors)
+        run: make all EXTRA_FLAGS=-Werror
+
+      - name: G_toy hand-checked levels
+        run: ./seq_bfs --mode toy | tee toy.log && grep -q "ALL PASS" toy.log
+
+      - name: Correctness matrix (quick)
+        run: bash tests/run_tests.sh quick
+
+      - name: Build scalar fallback (no AVX2)
+        run: |
+          make clean
+          make all ARCH_FLAGS="-march=x86-64" EXTRA_FLAGS=-Werror
+          OMP_NUM_THREADS=2 mpirun -n 4 ./p16_opt_hybrid --grid 2x2 --scale 14 --roots 8 --all | tee scalar.log
+          grep -q "Validate   : PASS=8 FAIL=0" scalar.log
