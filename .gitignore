@@ -5,8 +5,14 @@ seq_bfs
 p16_csr_mpi
 p16_base_mpi
 p16_opt_hybrid
-graphs/snap/*.txt
-graphs/snap/*.gz
+data/snap/*.txt
+data/snap/*.gz
 results/bench_*.log
 *.csv
 
+data/test/road_like.txt
+results/bench_run.out
+data/test/road_small.txt
+!results/final/E*.csv
+slides/preview/
+__pycache__/
