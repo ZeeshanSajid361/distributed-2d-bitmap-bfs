@@ -5,7 +5,10 @@
 //
 // 2-D block-cyclic partitioned MPI+OpenMP direction-optimizing BFS.
 // Uses standard CSR (no Bitmap-CSR optimization yet).
-// Establishes the communication skeleton for p16_base_mpi.
+// NAIVE communication on purpose: every level does a WORLD-wide all-reduce of
+// the whole n-bit frontier bitmap AND of an n-int parent-candidate array, and
+// the kernel is single-threaded per rank. This is the "textbook" starting
+// point that p16_base_mpi's 2-D communication scheme is compared against.
 // =============================================================================
 #include "include/graph2d.hpp"
 #include "include/avx2_bitmap.hpp"
@@ -327,6 +330,7 @@ int main(int argc, char* argv[]) {
         }
         else if (a == "--scale"  && i+1 < argc) scale      = std::stoi(argv[++i]);
         else if (a == "--graph"  && i+1 < argc) { graph_file = argv[++i]; graph_type = "snap"; }
+        else if (a == "--edgefactor" && i+1 < argc) edgefactor = std::stoi(argv[++i]);
         else if (a == "--roots"  && i+1 < argc) n_roots    = std::stoi(argv[++i]);
         else if (a == "--no-validate")           validate   = false;
         else if (a == "--verbose")               verbose    = true;
@@ -382,59 +386,46 @@ int main(int argc, char* argv[]) {
                   << " rows=" << sub.n_rows << " cols=" << sub.n_cols
                   << " local_edges=" << sub.row_ptr[sub.n_rows] << "\n";
 
-    // --- Select BFS roots ---
-    std::vector<int> roots;
-    if (world_rank == 0) {
-        std::mt19937 rng(1234);
-        for (int v = 0; v < n_global && (int)roots.size() < n_roots; v++)
-            if (g_global.degree[v] > 0) roots.push_back(v);
-        if ((int)roots.size() > n_roots) roots.resize(n_roots);
-        std::shuffle(roots.begin(), roots.end(), rng);
-    }
+    // --- Select BFS roots (same helper as every other executable) ---
+    std::vector<int> roots = pick_roots(g_global, n_roots);
     int n_roots_actual = (int)roots.size();
-    MPI_Bcast(&n_roots_actual, 1, MPI_INT, 0, MPI_COMM_WORLD);
-    roots.resize(n_roots_actual);
-    MPI_Bcast(roots.data(), n_roots_actual, MPI_INT, 0, MPI_COMM_WORLD);
 
     // --- Run BFS ---
     DistBFS_CSR bfs(grid, sub, n_global);
-    double total_time = 0.0;
+    RunStats st;
     int passed = 0, failed = 0;
 
-    for (int ri = 0; ri < (int)roots.size(); ri++) {
+    for (int ri = 0; ri < n_roots_actual; ri++) {
         int root = roots[ri];
         MPI_Barrier(MPI_COMM_WORLD);
         double t0 = MPI_Wtime();
         auto parent = bfs.run(root);
-        double t1 = MPI_Wtime();
-        double elapsed = t1 - t0;
-        total_time += elapsed;
+        double elapsed = MPI_Wtime() - t0, el_max;
+        MPI_Allreduce(&elapsed, &el_max, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
 
-        if (validate && world_rank == 0) {
-            bool ok = validate_bfs_tree(g_global, parent, root, verbose);
-            if (ok) passed++; else failed++;
-            if (verbose || (ri < 3))
-                std::cout << "[root=" << std::setw(6) << root << "] "
-                          << std::fixed << std::setprecision(6) << elapsed << "s "
-                          << (ok ? "PASS" : "FAIL") << "\n";
+        if (world_rank == 0) {
+            st.add(el_max, traversed_edges(g_global, parent));
+            if (validate) {
+                bool ok = validate_bfs_tree(g_global, parent, root, false);
+                if (ok) passed++; else { failed++; validate_bfs_tree(g_global, parent, root, true); }
+            }
+            if (verbose) std::cout << "  root=" << root << " t=" << el_max << "s\n";
         }
     }
 
     if (world_rank == 0) {
-        double harm_teps = (double)n_roots_actual
-                         / total_time
-                         * (double)(g_global.m * 2);
         std::cout << "\n=== p16_csr_mpi Results ===\n";
         std::cout << "  Grid       : " << R << "x" << C << "\n";
+        std::cout << "  Threads    : 1 (no OpenMP in this baseline)\n";
         std::cout << "  Roots      : " << n_roots_actual << "\n";
-        std::cout << "  Total time : " << std::fixed << std::setprecision(4) << total_time << " s\n";
-        std::cout << "  Avg time   : " << total_time / n_roots_actual << " s\n";
-        std::cout << "  Harm. TEPS : " << std::scientific << std::setprecision(3) << harm_teps << "\n";
+        std::cout << std::fixed << std::setprecision(6);
+        std::cout << "  Median time: " << st.median_time() << " s\n";
+        std::cout << "  Mean time  : " << st.mean_time() << " s\n";
+        std::cout << "  Harm. TEPS : " << std::scientific << std::setprecision(3) << st.harmonic_teps() << "\n";
+        long long local_mem = (long long)(sub.row_ptr.size() + sub.col_idx.size()) * 4;
+        std::cout << "  Mem/rank   : " << std::fixed << std::setprecision(2) << local_mem / 1048576.0 << " MiB (std CSR, rank0)\n";
         if (validate)
             std::cout << "  Validate   : PASS=" << passed << " FAIL=" << failed << "\n";
-        // Per-rank memory
-        long long local_mem = (long long)(sub.row_ptr.size() + sub.col_idx.size()) * 4;
-        std::cout << "  Local CSR  : " << local_mem / 1024 / 1024 << " MiB/rank (approx)\n";
     }
 
     grid.free_comms();

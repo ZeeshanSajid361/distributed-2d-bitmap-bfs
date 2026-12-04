@@ -1,124 +1,67 @@
 // =============================================================================
-// avx2_bitmap.hpp  –  AVX2 256-bit SIMD bitmap kernels with scalar fallback
+// avx2_bitmap.hpp — bitmap helpers + AVX2 kernels (Extension 2) with scalar
+//                   fallbacks compiled when __AVX2__ is not defined.
 // CS-3006 PDC Project | Section D | ITZ16_D_16
-// CS-3006 Extension 2 (Zeeshan Sajid)
 // =============================================================================
 #pragma once
 #include <cstdint>
 #include <cstddef>
-
 #ifdef __AVX2__
 #include <immintrin.h>
+#endif
 
-// ---------------------------------------------------------------------------
-// Kernel A: 256-Vertex Super-Block Early Skip
-// Checks 4 consecutive 64-bit words (= 256 vertex bits) at once.
-// Returns true if ANY unvisited candidate exists in this 256-vertex block.
-// Saves: 3 vector ops vs 12 scalar ops per 256 vertices (4x fewer ops).
-// REQUIRES: completed and row_bitmap must be 32-byte aligned (aligned_alloc).
-// word_offset must be a multiple of 4.
-// ---------------------------------------------------------------------------
-inline bool avx2_block_has_candidates(const uint64_t* __restrict__ completed,
-                                       const uint64_t* __restrict__ row_bitmap,
-                                       int word_offset)
-{
-    __m256i comp = _mm256_load_si256((const __m256i*)(completed  + word_offset));
-    __m256i bmap = _mm256_load_si256((const __m256i*)(row_bitmap + word_offset));
-    __m256i cand = _mm256_andnot_si256(comp, bmap);   // ~comp & bmap
-    return !_mm256_testz_si256(cand, cand);            // any non-zero?
+inline void bitmap_set(uint64_t* b, int v)        { b[v >> 6] |= 1ULL << (v & 63); }
+inline bool bitmap_test(const uint64_t* b, int v) { return (b[v >> 6] >> (v & 63)) & 1ULL; }
+inline void bitmap_clear(uint64_t* b, int v)      { b[v >> 6] &= ~(1ULL << (v & 63)); }
+inline int  bitmap_words(int n)                   { return (n + 63) / 64; }
+inline void bitmap_zero(uint64_t* b, int words)   { for (int i = 0; i < words; i++) b[i] = 0; }
+inline long long bitmap_popcount(const uint64_t* b, int words) {
+    long long c = 0; for (int i = 0; i < words; i++) c += __builtin_popcountll(b[i]); return c;
+}
+// Thread-safe set (several OpenMP threads may write the same 64-bit word)
+inline void bitmap_set_atomic(uint64_t* b, int v) {
+    __atomic_fetch_or(&b[v >> 6], 1ULL << (v & 63), __ATOMIC_RELAXED);
 }
 
 // ---------------------------------------------------------------------------
-// Kernel B: 8-Wide Vectorized Frontier Probe
-// Given 8 neighbor IDs, computes their word/bit positions and gathers
-// 8 frontier bitmap words simultaneously, then tests for any frontier hit.
-// Returns true if ANY of the 8 neighbors is in the frontier.
+// Kernel A — 256-row super-block test.
+// Any row in the 4 words that is (non-empty) AND (not completed) AND (not yet
+// found by an earlier rank of the ring)?  3 loads + 2 logic ops + 1 vptest
+// replace 4 x (3 loads + 2 ops + branch) in scalar code.
+// completed/rowmask must be 32-byte aligned at the given offsets.
 // ---------------------------------------------------------------------------
-inline bool avx2_frontier_probe(const int* __restrict__ neighbors,
-                                 const uint64_t* __restrict__ frontier)
+inline bool kernelA_has_candidates(const uint64_t* completed, const uint64_t* rowmask,
+                                   const uint64_t* found)
 {
-    __m256i ids   = _mm256_loadu_si256((const __m256i*)neighbors);
-    // Treat frontier as array of 32-bit ints (each uint64_t = 2 × int32).
-    // 32-bit word index = id >> 5  (id / 32)
-    __m256i words = _mm256_srli_epi32(ids, 5);
-    // bit position within 32-bit word = id & 31
-    __m256i bits  = _mm256_and_si256(ids, _mm256_set1_epi32(31));
-    __m256i one   = _mm256_set1_epi32(1);
-    // mask = 1 << (id & 31) — always fits in 32 bits
-    __m256i masks = _mm256_sllv_epi32(one, bits);
-    // Gather: load 32-bit int at (const int*)frontier[words[i]], scale=4 bytes
-    __m256i fetched = _mm256_i32gather_epi32((const int*)frontier, words, 4);
-    __m256i hit     = _mm256_and_si256(fetched, masks);
+#ifdef __AVX2__
+    __m256i c = _mm256_load_si256((const __m256i*)completed);
+    __m256i m = _mm256_load_si256((const __m256i*)rowmask);
+    __m256i f = _mm256_loadu_si256((const __m256i*)found);
+    __m256i cand = _mm256_andnot_si256(_mm256_or_si256(c, f), m);   // m & ~(c|f)
+    return !_mm256_testz_si256(cand, cand);
+#else
+    for (int i = 0; i < 4; i++) if (rowmask[i] & ~(completed[i] | found[i])) return true;
+    return false;
+#endif
+}
+
+// ---------------------------------------------------------------------------
+// Kernel B — 8-wide frontier probe.
+// 8 neighbour IDs -> 32-bit word index (id>>5) and mask (1<<(id&31)); gather 8
+// frontier words with vpgatherdd; any hit?  The 64-bit bitmap is read as an
+// array of 32-bit ints (little-endian), so bit id is bit (id&31) of int id>>5.
+// ---------------------------------------------------------------------------
+inline bool kernelB_probe8(const int* ids, const uint64_t* frontier)
+{
+#ifdef __AVX2__
+    __m256i v     = _mm256_loadu_si256((const __m256i*)ids);
+    __m256i words = _mm256_srli_epi32(v, 5);
+    __m256i masks = _mm256_sllv_epi32(_mm256_set1_epi32(1), _mm256_and_si256(v, _mm256_set1_epi32(31)));
+    __m256i got   = _mm256_i32gather_epi32((const int*)frontier, words, 4);
+    __m256i hit   = _mm256_and_si256(got, masks);
     return !_mm256_testz_si256(hit, hit);
-}
-
-// ---------------------------------------------------------------------------
-// Kernel C: Vectorized popcount across 256-bit register
-// Counts set bits across a 256-bit region (4 x 64-bit words).
-// ---------------------------------------------------------------------------
-inline int avx2_popcount256(const uint64_t* words) {
-    return __builtin_popcountll(words[0]) + __builtin_popcountll(words[1])
-         + __builtin_popcountll(words[2]) + __builtin_popcountll(words[3]);
-}
-
-#else  // ---- Scalar fallback when AVX2 not available ----
-
-inline bool avx2_block_has_candidates(const uint64_t* completed,
-                                       const uint64_t* row_bitmap,
-                                       int word_offset)
-{
-    for (int i = 0; i < 4; i++)
-        if (~completed[word_offset+i] & row_bitmap[word_offset+i]) return true;
+#else
+    for (int i = 0; i < 8; i++) if (bitmap_test(frontier, ids[i])) return true;
     return false;
+#endif
 }
-
-inline bool avx2_frontier_probe(const int* neighbors,
-                                 const uint64_t* frontier)
-{
-    for (int i = 0; i < 8; i++) {
-        int id = neighbors[i];
-        if ((frontier[id >> 6] >> (id & 63)) & 1ULL) return true;
-    }
-    return false;
-}
-
-inline int avx2_popcount256(const uint64_t* words) {
-    return __builtin_popcountll(words[0]) + __builtin_popcountll(words[1])
-         + __builtin_popcountll(words[2]) + __builtin_popcountll(words[3]);
-}
-#endif  // __AVX2__
-
-// ---------------------------------------------------------------------------
-// Utility: Bitmap helpers (always inline, no AVX2 required)
-// ---------------------------------------------------------------------------
-
-// Set bit for vertex v in bitmap
-inline void bitmap_set(uint64_t* bitmap, int v) {
-    bitmap[v >> 6] |= (1ULL << (v & 63));
-}
-
-// Test bit for vertex v in bitmap
-inline bool bitmap_test(const uint64_t* bitmap, int v) {
-    return (bitmap[v >> 6] >> (v & 63)) & 1ULL;
-}
-
-// Clear bit for vertex v
-inline void bitmap_clear(uint64_t* bitmap, int v) {
-    bitmap[v >> 6] &= ~(1ULL << (v & 63));
-}
-
-// Count set bits in bitmap of n_words 64-bit words
-inline long long bitmap_popcount(const uint64_t* bitmap, int n_words) {
-    long long cnt = 0;
-    for (int i = 0; i < n_words; i++) cnt += __builtin_popcountll(bitmap[i]);
-    return cnt;
-}
-
-// Zero-out a bitmap
-inline void bitmap_zero(uint64_t* bitmap, int n_words) {
-    for (int i = 0; i < n_words; i++) bitmap[i] = 0ULL;
-}
-
-// Number of 64-bit words needed for n bits
-inline int bitmap_words(int n) { return (n + 63) / 64; }
-
