@@ -1,0 +1,70 @@
+=== A: scale 20, 1x1 grid, thread sweep ===
+OK      seq_bfs scale20                                  PASS=8 FAIL=0
+OK      p16_base_mpi 1x1 T=1                             PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 1x1 T=1                     PASS=8 FAIL=0
+OK      p16_base_mpi 1x1 T=2                             PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 1x1 T=2                     PASS=8 FAIL=0
+OK      p16_base_mpi 1x1 T=4                             PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 1x1 T=4                     PASS=8 FAIL=0
+OK      p16_base_mpi 1x1 T=8                             PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 1x1 T=8                     PASS=8 FAIL=0
+OK      p16_base_mpi 1x1 T=16                            PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 1x1 T=16                    PASS=8 FAIL=0
+=== B: scale 20, grid sweep, every variant ===
+OK      p16_csr_mpi 1x2 T=8                              PASS=8 FAIL=0
+OK      p16_base_mpi 1x2 T=8                             PASS=8 FAIL=0
+OK      p16_base_mpi --bu-allreduce --csr --no-reorder 1x2 T=8 PASS=8 FAIL=0
+OK      p16_opt_hybrid --nonblocking 1x2 T=8             PASS=8 FAIL=0
+OK      p16_opt_hybrid --simd 1x2 T=8                    PASS=8 FAIL=0
+OK      p16_opt_hybrid --sparse 1x2 T=8                  PASS=8 FAIL=0
+OK      p16_opt_hybrid --adaptive 1x2 T=8                PASS=8 FAIL=0
+OK      p16_opt_hybrid --density-gate 1x2 T=8            PASS=8 FAIL=0
+OK      p16_opt_hybrid --dedup 1x2 T=8                   PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 1x2 T=8                     PASS=8 FAIL=0
+OK      p16_opt_hybrid --all --reorder-plain 1x2 T=8     PASS=8 FAIL=0
+OK      p16_opt_hybrid --all --shuffle 1x2 T=8           PASS=8 FAIL=0
+OK      p16_csr_mpi 2x2 T=4                              PASS=8 FAIL=0
+OK      p16_base_mpi 2x2 T=4                             PASS=8 FAIL=0
+OK      p16_base_mpi --bu-allreduce --csr --no-reorder 2x2 T=4 PASS=8 FAIL=0
+OK      p16_opt_hybrid --nonblocking 2x2 T=4             PASS=8 FAIL=0
+OK      p16_opt_hybrid --simd 2x2 T=4                    PASS=8 FAIL=0
+OK      p16_opt_hybrid --sparse 2x2 T=4                  PASS=8 FAIL=0
+OK      p16_opt_hybrid --adaptive 2x2 T=4                PASS=8 FAIL=0
+OK      p16_opt_hybrid --density-gate 2x2 T=4            PASS=8 FAIL=0
+OK      p16_opt_hybrid --dedup 2x2 T=4                   PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 2x2 T=4                     PASS=8 FAIL=0
+OK      p16_opt_hybrid --all --reorder-plain 2x2 T=4     PASS=8 FAIL=0
+OK      p16_opt_hybrid --all --shuffle 2x2 T=4           PASS=8 FAIL=0
+OK      p16_csr_mpi 2x4 T=2                              PASS=8 FAIL=0
+OK      p16_base_mpi 2x4 T=2                             PASS=8 FAIL=0
+OK      p16_base_mpi --bu-allreduce --csr --no-reorder 2x4 T=2 PASS=8 FAIL=0
+OK      p16_opt_hybrid --nonblocking 2x4 T=2             PASS=8 FAIL=0
+OK      p16_opt_hybrid --simd 2x4 T=2                    PASS=8 FAIL=0
+OK      p16_opt_hybrid --sparse 2x4 T=2                  PASS=8 FAIL=0
+OK      p16_opt_hybrid --adaptive 2x4 T=2                PASS=8 FAIL=0
+OK      p16_opt_hybrid --density-gate 2x4 T=2            PASS=8 FAIL=0
+OK      p16_opt_hybrid --dedup 2x4 T=2                   PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 2x4 T=2                     PASS=8 FAIL=0
+OK      p16_opt_hybrid --all --reorder-plain 2x4 T=2     PASS=8 FAIL=0
+OK      p16_opt_hybrid --all --shuffle 2x4 T=2           PASS=8 FAIL=0
+OK      p16_csr_mpi 4x4 T=1                              PASS=8 FAIL=0
+OK      p16_base_mpi 4x4 T=1                             PASS=8 FAIL=0
+OK      p16_base_mpi --bu-allreduce --csr --no-reorder 4x4 T=1 PASS=8 FAIL=0
+OK      p16_opt_hybrid --nonblocking 4x4 T=1             PASS=8 FAIL=0
+OK      p16_opt_hybrid --simd 4x4 T=1                    PASS=8 FAIL=0
+OK      p16_opt_hybrid --sparse 4x4 T=1                  PASS=8 FAIL=0
+OK      p16_opt_hybrid --adaptive 4x4 T=1                PASS=8 FAIL=0
+OK      p16_opt_hybrid --density-gate 4x4 T=1            PASS=8 FAIL=0
+OK      p16_opt_hybrid --dedup 4x4 T=1                   PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 4x4 T=1                     PASS=8 FAIL=0
+OK      p16_opt_hybrid --all --reorder-plain 4x4 T=1     PASS=8 FAIL=0
+OK      p16_opt_hybrid --all --shuffle 4x4 T=1           PASS=8 FAIL=0
+=== C: scale 22 ===
+OK      seq_bfs scale22                                  PASS=8 FAIL=0
+OK      p16_base_mpi 1x1 T=16 s22                        PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 1x1 T=16 s22                PASS=8 FAIL=0
+OK      p16_base_mpi 2x2 T=4 s22                         PASS=8 FAIL=0
+OK      p16_opt_hybrid --all 2x2 T=4 s22                 PASS=8 FAIL=0
+============================================================
+ LARGE VALIDATION: 64 passed, 0 failed
+EXIT 0

@@ -1,0 +1,10 @@
+Generating R-MAT graph Scale=20 edgefactor=16 ...
+Generated in 14.655s
+
+=== Hybrid BFS (Scale 20) ===
+  Vertices : 1048576  Edges: 15701600
+  Roots    : 32
+  Median time: 0.018727 s
+  Mean time  : 0.020662 s
+  Harm. TEPS : 7.599e+08
+

@@ -1,0 +1,12 @@
+date: 2026-12-05T01:10:09+05:00
+CPU(s):                                  28
+Model name:                              13th Gen Intel(R) Core(TM) i7-13850HX
+Thread(s) per core:                      2
+Core(s) per socket:                      20
+CPU(s) scaling MHz:                      22%
+L3 cache:                                30 MiB (1 instance)
+               total        used        free      shared  buff/cache   available
+Mem:              15           7           4           1           4           7
+g++ (Debian 16.2.0-3) 16.2.0
+HYDRA build details:
+    Version:                                 5.0.2

@@ -1,0 +1,18 @@
+[p16_opt_hybrid] grid=1x1 threads=16 V=3997962 E=34681189 (data/snap/com-lj.ungraph.txt)
+  config: bottom-up=ring reorder=dealt hub-lb=on storage=density-gate ext=[nonblocking][simd][adaptive][density-gate][dedup][sparse]
+
+=== p16_opt_hybrid results ===
+  Grid       : 1x1 x 16 threads
+  Roots      : 32
+  Median time: 0.029340 s
+  Mean time  : 0.032488 s
+  Harm. TEPS : 1.067e+09
+  Compute %  : 97.0%
+  Overlap %  : 0.0% (non-blocking post/progress)
+  Comm %     : 3.0% (exposed)
+  Imbalance %: 0.0% (use --profile)
+  Phases     : comp 22.786 ms  overlap 0.002 ms  exposed comm 0.703 ms  wait 0.000 ms (per root, max rank)
+  Levels     : TD=354 BU=119 sparse=321 (all roots)
+  Mem/rank   : 578.28 MiB max = index 15.25 + cols 264.60 + orig-IDs 264.60 + bitmaps 33.84
+  Index sum  : 15.25 MiB (CSR would need 15.25 MiB); 0/1 ranks Bitmap-CSR, max row density 100.0%
+  Setup      : 2.24 s (generate/load + reorder + distribute, untimed)

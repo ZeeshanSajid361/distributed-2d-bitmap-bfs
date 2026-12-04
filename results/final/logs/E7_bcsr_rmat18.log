@@ -1,0 +1,18 @@
+[p16_base_mpi] grid=4x4 threads=1 V=262144 E=3804788 (R-MAT scale 18)
+  config: bottom-up=ring reorder=dealt hub-lb=on storage=Bitmap-CSR
+
+=== p16_base_mpi results ===
+  Grid       : 4x4 x 1 threads
+  Roots      : 4
+  Median time: 0.002983 s
+  Mean time  : 0.003473 s
+  Harm. TEPS : 1.096e+09
+  Compute %  : 44.1%
+  Overlap %  : 0.0% (non-blocking post/progress)
+  Comm %     : 55.9% (exposed)
+  Imbalance %: 0.0% (use --profile)
+  Phases     : comp 1.055 ms  overlap 0.000 ms  exposed comm 1.336 ms  wait 0.000 ms (per root, max rank)
+  Levels     : TD=14 BU=12 sparse=0 (all roots)
+  Mem/rank   : 4.48 MiB max = index 0.13 + cols 1.87 + orig-IDs 1.87 + bitmaps 0.61
+  Index sum  : 2.12 MiB (CSR would need 4.00 MiB); 16/16 ranks Bitmap-CSR, max row density 47.4%
+  Setup      : 4.52 s (generate/load + reorder + distribute, untimed)

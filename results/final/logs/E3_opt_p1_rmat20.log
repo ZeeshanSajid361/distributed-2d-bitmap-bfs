@@ -1,0 +1,18 @@
+[p16_opt_hybrid] grid=1x1 threads=1 V=1048576 E=15701600 (R-MAT scale 20)
+  config: bottom-up=ring reorder=dealt hub-lb=on storage=density-gate ext=[nonblocking][simd][adaptive][density-gate][dedup][sparse]
+
+=== p16_opt_hybrid results ===
+  Grid       : 1x1 x 1 threads
+  Roots      : 32
+  Median time: 0.014505 s
+  Mean time  : 0.014342 s
+  Harm. TEPS : 1.095e+09
+  Compute %  : 99.2%
+  Overlap %  : 0.0% (non-blocking post/progress)
+  Comm %     : 0.8% (exposed)
+  Imbalance %: 0.0% (use --profile)
+  Phases     : comp 10.769 ms  overlap 0.000 ms  exposed comm 0.085 ms  wait 0.000 ms (per root, max rank)
+  Levels     : TD=127 BU=86 sparse=110 (all roots)
+  Mem/rank   : 251.18 MiB max = index 2.72 + cols 119.79 + orig-IDs 119.79 + bitmaps 8.88
+  Index sum  : 2.72 MiB (CSR would need 4.00 MiB); 1/1 ranks Bitmap-CSR, max row density 61.6%
+  Setup      : 14.93 s (generate/load + reorder + distribute, untimed)

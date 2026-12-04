@@ -1,0 +1,10 @@
+Loading SNAP: data/snap/com-amazon.ungraph.txt ...
+Loaded: 334863 vertices, 925872 edges
+
+=== Hybrid BFS (data/snap/com-amazon.ungraph.txt) ===
+  Vertices : 334863  Edges: 925872
+  Roots    : 32
+  Median time: 0.018137 s
+  Mean time  : 0.018177 s
+  Harm. TEPS : 5.094e+07
+

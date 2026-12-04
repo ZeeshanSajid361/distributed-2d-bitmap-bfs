@@ -1,0 +1,10 @@
+Loading SNAP: data/snap/com-lj.ungraph.txt ...
+Loaded: 3997962 vertices, 34681189 edges
+
+=== Hybrid BFS (data/snap/com-lj.ungraph.txt) ===
+  Vertices : 3997962  Edges: 34681189
+  Roots    : 32
+  Median time: 0.072733 s
+  Mean time  : 0.072930 s
+  Harm. TEPS : 4.755e+08
+

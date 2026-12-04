@@ -1,0 +1,18 @@
+[p16_opt_hybrid] grid=2x2 threads=4 V=334863 E=925872 (data/snap/com-amazon.ungraph.txt)
+  config: bottom-up=ring reorder=dealt hub-lb=on storage=density-gate ext=[nonblocking][simd][adaptive][density-gate][dedup][sparse]
+
+=== p16_opt_hybrid results ===
+  Grid       : 2x2 x 4 threads
+  Roots      : 32
+  Median time: 0.005483 s
+  Mean time  : 0.005750 s
+  Harm. TEPS : 1.610e+08
+  Compute %  : 69.9%
+  Overlap %  : 1.3% (non-blocking post/progress)
+  Comm %     : 28.8% (exposed)
+  Imbalance %: 0.0% (use --profile)
+  Phases     : comp 3.460 ms  overlap 0.064 ms  exposed comm 1.423 ms  wait 0.000 ms (per root, max rank)
+  Levels     : TD=815 BU=260 sparse=714 (all roots)
+  Mem/rank   : 5.71 MiB max = index 0.61 + cols 1.81 + orig-IDs 1.81 + bitmaps 1.48
+  Index sum  : 2.44 MiB (CSR would need 2.55 MiB); 4/4 ranks Bitmap-CSR, max row density 89.6%
+  Setup      : 0.08 s (generate/load + reorder + distribute, untimed)

@@ -1,0 +1,14 @@
+--- seq_bfs oracle ---
+  G_toy table check: PASS
+--- graph: --graph data/test/g_toy.txt ---
+  done (97 passed, 0 failed so far)
+--- graph: --graph data/test/multi_comp.txt ---
+  done (193 passed, 0 failed so far)
+--- graph: --graph data/test/road_small.txt ---
+  done (289 passed, 0 failed so far)
+--- graph: --scale 14 ---
+  done (385 passed, 0 failed so far)
+============================================================
+ TOTAL: 385 configurations passed, 0 failed
+============================================================
+EXIT 0
