@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     env:
-      # 4-vCPU runner: no spinning OpenMP threads, no oversubscription
+      # small runner: no spinning OpenMP threads
       OMP_WAIT_POLICY: passive
     steps:
       - uses: actions/checkout@v5
@@ -38,12 +38,18 @@ jobs:
       - name: G_toy hand-checked levels
         run: ./seq_bfs --mode toy | tee toy.log && grep -q "ALL PASS" toy.log
 
-      - name: Correctness matrix (quick, grids of <= 4 ranks for a 4-vCPU runner)
-        run: TEST_GRIDS="1x1 1x2 2x1 2x2" TEST_THREADS=1 bash tests/run_tests.sh quick
+      - name: Correctness matrix (quick, grids sized to the runner)
+        run: |
+          # MPICH ranks busy-poll: more ranks than cores stalls high-diameter
+          # graphs (road_small, ~600 levels). Private-repo runners have 2 vCPUs.
+          G="1x1 1x2 2x1"
+          [ "$(nproc)" -ge 4 ] && G="$G 2x2"
+          echo "runner has $(nproc) vCPUs -> grids: $G"
+          TEST_GRIDS="$G" TEST_THREADS=1 bash tests/run_tests.sh quick
 
       - name: Build scalar fallback (no AVX2)
         run: |
           make clean
           make all ARCH_FLAGS="-march=x86-64" EXTRA_FLAGS=-Werror
-          OMP_NUM_THREADS=2 mpirun -n 4 ./p16_opt_hybrid --grid 2x2 --scale 14 --roots 8 --all | tee scalar.log
+          OMP_NUM_THREADS=1 mpirun -n 4 ./p16_opt_hybrid --grid 2x2 --scale 14 --roots 8 --all | tee scalar.log
           grep -q "Validate   : PASS=8 FAIL=0" scalar.log

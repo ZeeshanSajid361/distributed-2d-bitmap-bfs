@@ -51,5 +51,9 @@ catches non-power-of-two segment sizes.
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push and pull request. It builds with
-`-Werror`, runs the G_toy table and the quick matrix, and then rebuilds with
-`-march=x86-64` to test the scalar (no AVX2) fallback.
+`-Werror`, checks that `mpirun -n 4` forms one 4-rank job, runs the G_toy table
+and the quick matrix, and then rebuilds with `-march=x86-64` to test the scalar
+(no AVX2) fallback. The CI runner is small (2 vCPUs for a private repository), and
+MPICH ranks busy-wait, so CI picks grids that fit the machine: 1×1, 1×2 and 2×1, plus
+2×2 when it has ≥ 4 vCPUs. It uses 1 thread per rank. The full 8-grid matrix is run
+locally (`results/final/tests.log`).
