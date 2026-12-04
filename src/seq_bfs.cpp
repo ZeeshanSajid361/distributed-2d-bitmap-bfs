@@ -50,7 +50,7 @@ std::vector<int> seq_bfs_top_down(const CSRGraph& g, int source) {
 // beta:  back to top-down threshold  (default 18)
 // ---------------------------------------------------------------------------
 std::vector<int> seq_hybrid_bfs(const CSRGraph& g, int source,
-                                  int alpha = 15, int beta = 18)
+                                  int alpha = 15, int beta = 18)   // same as MPI variants
 {
     int n = g.n;
     std::vector<int> parent(n, -1);
@@ -78,13 +78,15 @@ std::vector<int> seq_hybrid_bfs(const CSRGraph& g, int source,
         // Switch back to top-down: frontier_size < n / beta
         if (!use_bottom_up && frontier_size > undiscovered / alpha)
             use_bottom_up = true;
-        if (use_bottom_up && frontier_size < n / beta)
+        else if (use_bottom_up && frontier_size < n / beta)
             use_bottom_up = false;
 
         if (!use_bottom_up) {
-            // ---- Top-Down ----
-            for (int u = 0; u < n; u++) {
-                if (!bitmap_test(frontier_bmp.data(), u)) continue;
+            // ---- Top-Down (walk set bits of the frontier, skip empty words) ----
+            for (int w = 0; w < n_words; w++) {
+              uint64_t fw = frontier_bmp[w];
+              while (fw) {
+                int u = w * 64 + __builtin_ctzll(fw); fw &= fw - 1;
                 for (int i = g.row_ptr[u]; i < g.row_ptr[u+1]; i++) {
                     int v = g.col_idx[i];
                     if (parent[v] < 0) {
@@ -94,6 +96,7 @@ std::vector<int> seq_hybrid_bfs(const CSRGraph& g, int source,
                         next_size++;
                     }
                 }
+              }
             }
         } else {
             // ---- Bottom-Up ----
@@ -181,50 +184,39 @@ CSRGraph build_g_toy() {
 }
 
 // ---------------------------------------------------------------------------
-// Run benchmark: execute BFS from multiple random non-zero-degree roots
+// Run benchmark: BFS from the SAME random roots the MPI variants use
+// (pick_roots), Graph500 TEPS (edges in traversed component / time),
+// harmonic-mean TEPS and median time.
 // ---------------------------------------------------------------------------
 void run_benchmark(const CSRGraph& g, int n_roots, bool hybrid,
                    const std::string& name, bool validate_all)
 {
-    // Pick random non-zero-degree roots
-    std::mt19937 rng(1234);
-    std::vector<int> roots;
-    for (int v = 0; v < g.n && (int)roots.size() < n_roots; v++)
-        if (g.degree[v] > 0) roots.push_back(v);
-    if (roots.size() > 1) std::shuffle(roots.begin(), roots.end(), rng);
-    if ((int)roots.size() > n_roots) roots.resize(n_roots);
-
-    double total_time = 0.0;
-    double total_teps = 0.0;
+    std::vector<int> roots = pick_roots(g, n_roots);
+    RunStats st;
     int passed = 0, failed = 0;
 
     for (int root : roots) {
-        auto t0 = std::chrono::high_resolution_clock::now();
+        auto t0 = std::chrono::steady_clock::now();
         auto parent = hybrid ? seq_hybrid_bfs(g, root) : seq_bfs_top_down(g, root);
-        auto t1 = std::chrono::high_resolution_clock::now();
+        auto t1 = std::chrono::steady_clock::now();
         double elapsed = std::chrono::duration<double>(t1 - t0).count();
-
-        double teps = compute_teps(g, parent, elapsed);
-        total_time += elapsed;
-        total_teps += teps;
-
+        st.add(elapsed, traversed_edges(g, parent));
         if (validate_all) {
             bool ok = validate_bfs_tree(g, parent, root, false);
             if (ok) passed++; else { failed++; validate_bfs_tree(g, parent, root, true); }
         }
     }
 
-    double avg_time = total_time / roots.size();
-    double harmonic_teps = (double)roots.size() / (total_time);
-
     std::cout << "=== " << name << " ===\n";
     std::cout << "  Vertices : " << g.n << "  Edges: " << g.m << "\n";
     std::cout << "  Roots    : " << roots.size() << "\n";
-    std::cout << "  Avg time : " << std::fixed << std::setprecision(6) << avg_time << " s\n";
-    std::cout << "  Harm TEPS: " << std::scientific << std::setprecision(3) << harmonic_teps << "\n";
+    std::cout << std::fixed << std::setprecision(6);
+    std::cout << "  Median time: " << st.median_time() << " s\n";
+    std::cout << "  Mean time  : " << st.mean_time() << " s\n";
+    std::cout << "  Harm. TEPS : " << std::scientific << std::setprecision(3) << st.harmonic_teps() << "\n";
     if (validate_all)
-        std::cout << "  Validate : PASS=" << passed << " FAIL=" << failed << "\n";
-    std::cout << "\n";
+        std::cout << "  Validate   : PASS=" << passed << " FAIL=" << failed << "\n";
+    std::cout << std::fixed << "\n";
 }
 
 // ---------------------------------------------------------------------------

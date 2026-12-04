@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 // Compute BFS levels from a parent array (sequential, used for validation)
 // ---------------------------------------------------------------------------
-static std::vector<int> compute_levels(const std::vector<int>& parent, int source, int n) {
+inline std::vector<int> compute_levels(const std::vector<int>& parent, int source, int n) {
     std::vector<int> level(n, -1);
     level[source] = 0;
     std::queue<int> q;
@@ -120,9 +120,12 @@ bool validate_bfs_tree(const CSRGraph& g,
     }
 
     // --- Rule 5: BFS tree spans the entire reachable component ---
-    // Count reachable from source via raw BFS
-    std::vector<bool> visited(n, false);
-    visited[source] = true;
+    // --- Rule 6 (stricter than Graph500): every tree depth equals the TRUE
+    //     shortest-path distance computed by an independent sequential BFS
+    //     (the oracle). This makes the parallel output agree with seq_bfs
+    //     exactly at the level of BFS depths (parents may legally differ).
+    std::vector<int> dist(n, -1);
+    dist[source] = 0;
     std::queue<int> raw;
     raw.push(source);
     int reachable_count = 1;
@@ -130,7 +133,7 @@ bool validate_bfs_tree(const CSRGraph& g,
         int u = raw.front(); raw.pop();
         for (int i = g.row_ptr[u]; i < g.row_ptr[u+1]; i++) {
             int v = g.col_idx[i];
-            if (!visited[v]) { visited[v] = true; raw.push(v); reachable_count++; }
+            if (dist[v] < 0) { dist[v] = dist[u] + 1; raw.push(v); reachable_count++; }
         }
     }
     int tree_count = 0;
@@ -140,8 +143,19 @@ bool validate_bfs_tree(const CSRGraph& g,
                                << " nodes but reachable component has " << reachable_count << "\n";
         ok = false;
     }
+    int depth_mismatch = 0;
+    for (int v = 0; v < n; v++) {
+        if (level[v] != dist[v]) depth_mismatch++;
+        // unreachable vertices must have parent == -1
+        if (dist[v] < 0 && parent[v] != -1) depth_mismatch++;
+    }
+    if (depth_mismatch) {
+        if (verbose) std::cerr << "[FAIL] Rule 6: " << depth_mismatch
+                               << " vertices have depth != sequential BFS distance\n";
+        ok = false;
+    }
 
-    if (verbose && ok) std::cout << "[PASS] All 5 Graph500 rules satisfied (source=" << source << ")\n";
+    if (verbose && ok) std::cout << "[PASS] All 5 Graph500 rules + depth-equality satisfied (source=" << source << ")\n";
     return ok;
 }
 
