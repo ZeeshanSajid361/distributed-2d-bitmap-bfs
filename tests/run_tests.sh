@@ -20,6 +20,8 @@ make -s all || exit 1
 
 GRIDS="1x1 1x2 2x1 2x2 2x4 4x2 3x3 4x4"
 [ "$1" == "quick" ] && GRIDS="1x1 2x2 2x4"
+GRIDS=${TEST_GRIDS:-$GRIDS}      # override, e.g. TEST_GRIDS="1x1 1x2 2x2" on small CI runners
+THREADS=${TEST_THREADS:-2}
 VARIANTS=("p16_csr_mpi" "p16_base_mpi"
           "p16_base_mpi --bu-allreduce --csr --no-reorder --no-hublb"
           "p16_opt_hybrid --simd" "p16_opt_hybrid --nonblocking --chunks 3"
@@ -41,7 +43,7 @@ for gspec in "${GRAPHS[@]}"; do
     for grid in $GRIDS; do
         R=${grid%x*}; C=${grid#*x}; NP=$((R*C))
         for v in "${VARIANTS[@]}"; do
-            out=$(OMP_NUM_THREADS=2 timeout 300 mpirun -n $NP ./$v --grid $grid $garg --roots $nroots 2>&1)
+            out=$(OMP_NUM_THREADS=$THREADS timeout 300 mpirun -n $NP ./$v --grid $grid $garg --roots $nroots 2>&1)
             res=$(echo "$out" | grep "Validate" | sed 's/ *Validate *: //')
             want="PASS=$nroots FAIL=0"
             # G_toy has 11 non-isolated vertices -> at most 11 roots
