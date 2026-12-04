@@ -10,15 +10,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install MPICH and toolchain
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++ make mpich libmpich-dev python3
+          # The runner may also have Open MPI: make mpicxx and mpirun both MPICH,
+          # otherwise mpirun -n 4 starts four separate 1-rank jobs.
+          sudo update-alternatives --set mpi /usr/bin/mpicc.mpich
+          sudo update-alternatives --set mpirun /usr/bin/mpirun.mpich
+          mpicxx -show
+          mpirun --version | head -3
 
       - name: Build (warnings are errors)
         run: make all EXTRA_FLAGS=-Werror
+
+      - name: MPI launcher sanity check (4 ranks must form one job)
+        run: |
+          OMP_NUM_THREADS=1 mpirun -n 4 ./p16_base_mpi --grid 2x2 --scale 12 --roots 4 | tee smoke.log
+          grep -q "Validate   : PASS=4 FAIL=0" smoke.log
 
       - name: G_toy hand-checked levels
         run: ./seq_bfs --mode toy | tee toy.log && grep -q "ALL PASS" toy.log
