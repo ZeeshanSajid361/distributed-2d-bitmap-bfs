@@ -1,3 +1,7 @@
+> **Historical document.** This is the phase plan written at the start of the
+> implementation (November 2026). The final design is in [DESIGN.md](DESIGN.md) and
+> the proposal-by-proposal status in [PROPOSAL_COMPLIANCE.md](PROPOSAL_COMPLIANCE.md).
+
 # PDC Final Project — Complete Implementation Plan
 ### Portable Non-Blocking, AVX2-Vectorized, Topology-Adaptive 2-D Hybrid BFS
 **CS-3006 | Section D | Group ITZ16_D_16** — Deadline: Dec 4, 2026
