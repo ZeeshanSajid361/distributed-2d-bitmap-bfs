@@ -1,0 +1,18 @@
+STREAM triad: 1 thread 15.3 GB/s, peak 37.8 GB/s
+
+BFS-only counters, per BFS (R-MAT, difference of two runs)
+code                     median ms  GTEPS   IPC LLC miss% L1 miss%  DRAM MB   GB/s instr/edge
+seq top-down                116.34   0.13  0.90      23.8     23.4    483.5    4.1       21.9
+seq hybrid                   24.66   0.60  0.91      17.4     29.7     82.2    3.1        6.3
+p16_base_mpi 1x1x16          12.11   1.24  0.74      35.4      1.7    195.7   15.5       22.9
+p16_opt_hybrid --all 1x1x16      7.74   1.96  0.78      41.0      2.0    177.1   22.2       17.5
+
+Roofline (edges/byte -> bandwidth roof):
+  seq top-down                 AI=0.032 edges/B  roof=0.50 GTEPS  measured=0.13 GTEPS = 27.0% of roof
+  seq hybrid                   AI=0.191 edges/B  roof=2.92 GTEPS  measured=0.60 GTEPS = 20.5% of roof
+  p16_base_mpi 1x1x16          AI=0.080 edges/B  roof=3.03 GTEPS  measured=1.24 GTEPS = 40.9% of roof
+  p16_opt_hybrid --all 1x1x16  AI=0.089 edges/B  roof=3.35 GTEPS  measured=1.96 GTEPS = 58.6% of roof
+
+p16_csr_mpi 4x4: share of BFS time inside MPI (max over ranks)
+  BFS total 6.44 s: Allreduce parent_cand (line 218) 65%, Allreduce next_bmp (line 214) 15%, final gather 9%, all MPI 89%
+  BFS total 6.65 s: Allreduce parent_cand (line 218) 63%, Allreduce next_bmp (line 214) 13%, final gather 8%, all MPI 85%

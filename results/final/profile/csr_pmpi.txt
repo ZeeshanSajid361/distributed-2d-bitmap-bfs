@@ -1,0 +1,8 @@
+  Roots      : 64
+  Median time: 0.100637 s
+  Mean time  : 0.100674 s
+PMPI(max over ranks, s): Allreduce next_bmp(BOR)=0.962  Allreduce parent_cand(MAX,n ints)=4.190  final gather=0.554  calls=974
+  Roots      : 64
+  Median time: 0.104770 s
+  Mean time  : 0.103867 s
+PMPI(max over ranks, s): Allreduce next_bmp(BOR)=0.867  Allreduce parent_cand(MAX,n ints)=4.213  final gather=0.561  calls=974

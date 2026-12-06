@@ -1,0 +1,37 @@
+### p16_csr_mpi 4x4 scale 20, 64 roots -- by library (% of cycles, per PMU)
+# Samples: 427K of event 'cpu_core/cycles/'
+  70.96%  [kernel.kallsyms]  
+  13.18%  libmpich.so.12.6.2  
+  6.13%  libc.so.6  
+  4.12%  p16_csr_mpi  
+  1.99%  libuct.so.0.0.0  
+  1.92%  ld-linux-x86-64.so.2  
+  1.36%  libucp.so.0.0.0  
+# Samples: 477K of event 'cpu_atom/cycles/'
+  64.63%  [kernel.kallsyms]  
+  14.88%  p16_csr_mpi  
+  11.16%  libmpich.so.12.6.2  
+  6.34%  libc.so.6  
+  1.06%  libucp.so.0.0.0  
+  0.90%  libuct.so.0.0.0  
+  0.71%  ld-linux-x86-64.so.2  
+### top symbols
+  13.34%  [kernel.kallsyms]  [k] entry_SYSCALL_64
+  8.45%  [kernel.kallsyms]  [k] update_curr
+  6.03%  [kernel.kallsyms]  [k] __schedule
+  5.91%  [kernel.kallsyms]  [k] _raw_spin_lock
+  5.65%  libc.so.6  [.] __sched_yield
+  4.52%  [kernel.kallsyms]  [k] native_sched_clock
+  3.70%  p16_csr_mpi  [.] DistBFS_CSR::run
+  3.49%  [kernel.kallsyms]  [k] _copy_to_iter
+  3.04%  [kernel.kallsyms]  [k] update_se
+  2.79%  [kernel.kallsyms]  [k] do_syscall_64
+### hot source lines inside DistBFS_CSR::run
+  0.73%  avx2_bitmap.hpp:14
+  0.61%  p16_csr_mpi.cpp:228
+  0.44%  p16_csr_mpi.cpp:226
+  0.43%  p16_csr_mpi.cpp:227
+  0.34%  p16_csr_mpi.cpp:281
+  0.18%  p16_csr_mpi.cpp:293
+  0.13%  p16_csr_mpi.cpp:277
+  0.12%  p16_csr_mpi.cpp:275

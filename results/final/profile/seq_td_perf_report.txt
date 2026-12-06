@@ -1,0 +1,20 @@
+### seq_bfs --top-down  scale 20  256 roots  -- functions (% of all cycles)
+    61.90%  [.] seq_bfs_top_down
+    30.89%  [.] generate_rmat
+     2.62%  [.] void std::__introsort_loop<__gnu_cxx::__normal_iterator<unsigned long*, std::vector<unsigned long, std::allocator<unsigned long> > >, long, std::less<void> >
+     2.02%  [.] run_benchmark
+     1.15%  [.] std::mersenne_twister_engine<unsigned long, 64ul, 312ul, 156ul, 31ul, 13043109905998158313ul, 29ul, 6148914691236517205ul, 17ul, 8202884508482404352ul, 37ul, 18444473444759240704ul, 43ul, 6364136223846793005ul>::_M_gen_rand
+     0.72%  [.] CSRGraph::build
+     0.10%  [.] 0x0000000000168213
+     0.10%  [.] main
+### hot source lines inside seq_bfs_top_down (% of all cycles)
+  30.74%  seq_bfs.cpp:37
+  18.69%  stl_vector.h:1254
+  9.37%  seq_bfs.cpp:36
+  1.60%  seq_bfs.cpp:38
+  0.77%  stl_deque.h:1607
+  0.38%  seq_bfs.cpp:39
+  0.16%  stl_deque.h:1644
+  0.10%  new_allocator.h:203
+  0.09%  stl_vector.h:1273
+  0.02%  seq_bfs.cpp:35

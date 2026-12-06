@@ -1,0 +1,4 @@
+threads=1 triad=15.3 GB/s (check 7)
+threads=8 triad=30.5 GB/s (check 7)
+threads=16 triad=37.8 GB/s (check 7)
+threads=20 triad=35.8 GB/s (check 7)

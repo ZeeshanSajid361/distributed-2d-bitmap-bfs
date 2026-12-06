@@ -1,0 +1,10 @@
+Generating R-MAT graph Scale=20 edgefactor=16 ...
+Generated in 14.832s
+
+=== Top-Down BFS (Scale 20) ===
+  Vertices : 1048576  Edges: 15701600
+  Roots    : 257
+  Median time: 0.116342 s
+  Mean time  : 0.116974 s
+  Harm. TEPS : 1.342e+08
+
