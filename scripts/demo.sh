@@ -29,7 +29,7 @@ pick()  { grep -E "Median time|Harm. TEPS|Validate|Mem/rank" ; }
 step0() { title 0 "Check the machine"
   run "lscpu | grep -E 'Model name|^CPU\(s\)|Core\(s\) per socket'"
   run "echo AC power: \$(cat /sys/class/power_supply/*/online 2>/dev/null | head -1)   '(1 = plugged in)'"
-  run "mpirun --version | head -1; g++ --version | head -1"
+  run "echo MPICH \$(mpirun --version | grep -m1 Version | tr -s ' '); g++ --version | head -1"
   run "echo perf allowed: \$(cat /proc/sys/kernel/perf_event_paranoid)   '(must be <= 1 for step 5)'"
   done_; }
 
