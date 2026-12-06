@@ -411,6 +411,9 @@ private:
                 }
             }
         } else {
+            // Ext 1 (--nonblocking): split each ring segment into K chunks (aligned
+            // to 4 words = 256 vertices) so chunk j of step s overlaps with
+            // pre-posted MPI_Irecv (rnext) and non-blocking MPI_Isend (scur).
             const int K = std::max(1, opt.nb_chunks);
             const int sub = std::max(4, ((segw + K - 1) / K + 3) / 4 * 4);
             std::vector<MPI_Request> rcur(K, MPI_REQUEST_NULL), rnext(K, MPI_REQUEST_NULL),
