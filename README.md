@@ -21,7 +21,7 @@ deduplication, and a sparse frontier.
 | Taha Yousuf | 23i-0744 | OpenMP kernels + hub load balancing, Ext 3 adaptive controller, validator, tests, benchmarks |
 
 📄 [Report](report/report.pdf) · 📊 [Slides](slides/final_slides.pptx) ([PDF](slides/final_slides.pdf)) ·
-🧭 [Design](docs/DESIGN.md) · ✅ [Testing](docs/TESTING.md) · 📋 [Proposal compliance](docs/PROPOSAL_COMPLIANCE.md) · 📝 [Changelog](CHANGELOG.md)
+🧭 [Design](docs/DESIGN.md) · 🔄 [MPI Ring (Ext 1)](docs/MPI_RING_DESIGN.md) · ✅ [Testing](docs/TESTING.md) · 📋 [Proposal compliance](docs/PROPOSAL_COMPLIANCE.md) · 📝 [Changelog](CHANGELOG.md)
 
 ---
 
@@ -209,7 +209,7 @@ scripts/             bench.sh, make_plots.py, md2pdf.py, gen_test_graphs.py, upd
 data/test/           test graphs        data/snap/   downloaded SNAP graphs (git-ignored)
 results/final/       E*.csv, logs/, tests.log, validate_*.log, system.txt
 report/  slides/     report (md + pdf + fig/), slides (pptx + pdf)
-docs/                DESIGN.md, TESTING.md, PROPOSAL_COMPLIANCE.md
+docs/                DESIGN.md, MPI_RING_DESIGN.md, TESTING.md, PROPOSAL_COMPLIANCE.md
 ```
 
 ## 9. Attribution and AI disclosure
