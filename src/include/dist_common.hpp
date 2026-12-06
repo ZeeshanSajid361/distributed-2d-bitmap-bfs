@@ -42,6 +42,8 @@ struct MPIGrid {
             MPI_Abort(MPI_COMM_WORLD, 1);
         }
         row = rank / C; col = rank % C;
+        // Split world into row communicators (ordered by col for ring/Alltoallv)
+        // and column communicators (ordered by row for frontier Allgatherv).
         MPI_Comm_split(MPI_COMM_WORLD, row, col, &row_comm);
         MPI_Comm_split(MPI_COMM_WORLD, col, row, &col_comm);
     }
