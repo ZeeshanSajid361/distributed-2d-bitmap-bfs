@@ -32,6 +32,8 @@ struct CSRGraph {
     int deg(int v) const { return row_ptr[v + 1] - row_ptr[v]; }
 
     // Build from an edge list: drops self-loops and duplicates, symmetrises.
+    // Undirected edges are canonicalized as (min(u,v) << 32) | max(u,v) so a
+    // single sort+unique removes both duplicate and reverse edges before CSR fill.
     void build(int num_vertices, std::vector<std::pair<int,int>>& edges) {
         n = num_vertices;
         std::vector<uint64_t> keys;
