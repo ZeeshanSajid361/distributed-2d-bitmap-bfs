@@ -16,7 +16,7 @@
 | CPU | Intel Core i7-13850HX (13th Gen, Raptor Lake) |
 | Cores | 20 physical / 28 logical (HT) |
 | SIMD | ✅ AVX2, AVX_VNNI, popcnt |
-| RAM | 15 GB total, ~6 GB available |
+| RAM | 16 GB installed (15.3 GiB usable), ~6 GB free at planning time |
 | GCC | 16.2.0 (g++/mpicc/mpicxx all present) |
 | MPI | MPICH 5.0.2 (Hydra PM) ✅ tested 4-rank run |
 | OpenMP | Bundled with GCC ✅ |

@@ -88,7 +88,7 @@ Non-square grids, 3×3 (uneven segments) and `--chunks 3` (uneven chunks) are in
 
 ## 5. Setup
 
-**Hardware.** Intel i7-13850HX: 8 performance + 12 efficiency cores (28 threads), 30 MB L3, AVX2; 15 GB RAM; one node.
+**Hardware.** Intel i7-13850HX: 8 performance + 12 efficiency cores (28 threads), 30 MB L3, AVX2; 16 GB RAM (15.3 GiB usable); one node.
 
 **Software.** Linux 7.2, GCC 16.2 `-O3 -march=native`, MPICH 5.0.2 (ch4:ucx, shared memory).
 

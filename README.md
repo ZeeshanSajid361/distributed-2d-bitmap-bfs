@@ -228,7 +228,7 @@ only: the Graph500 specification and reference code (R-MAT parameters,
 validation rules), `suzumura/graph500` (Paper 16 authors, Apache-2.0), and
 `sbeamer/gapbs` (BSD). The datasets come from SNAP (snap.stanford.edu). AI
 assistants (Claude) were used for literature synthesis, code review, debugging
-and editing (report §7). Every number in this repository comes from our own runs
-on an Intel i7-13850HX (8P + 12E cores, 15 GB RAM).
+and editing (report, References section). Every number in this repository comes from our own runs
+on an Intel i7-13850HX (8P + 12E cores, 16 GB RAM, 15.3 GiB usable).
 
 Released under the [MIT License](LICENSE).
