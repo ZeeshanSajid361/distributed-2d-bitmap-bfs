@@ -1,0 +1,172 @@
+=============================================================================
+ LIVE DEMO GUIDE  -  CS-3006 PDC  |  Group ITZ16_D_16  |  Paper 16 (Ueno et al.)
+ Distributed 2-D Bitmap-CSR Hybrid BFS (MPI + OpenMP + AVX2)
+=============================================================================
+
+ One script does the whole demo. Every command is PRINTED before it runs
+ (so sir sees exactly what is executed), and it waits for Enter between
+ steps so you can explain.
+
+   make demo                  all steps 0-8, pauses between steps
+   make demo-quick            steps 0-5 only (the must-show part)
+   make demo STEPS="2 3"      only the steps you name
+   bash scripts/demo.sh 5     same thing without make
+
+
+-----------------------------------------------------------------------------
+ A. BEFORE THE DEMO  (do this 5 minutes before, ~1 minute of typing)
+-----------------------------------------------------------------------------
+ 1. PLUG IN THE CHARGER.  On battery the laptop is ~2x slower
+    (R-MAT 18 baseline: 17 ms on battery vs 9.7 ms on charger).
+
+ 2. Open a terminal and go into the project folder:
+        cd ~/Documents/"PDC project"/PDC_D_ITZ16
+
+ 3. Allow perf (needed for step 5; resets after every reboot):
+        sudo sysctl kernel.perf_event_paranoid=1 kernel.kptr_restrict=0
+
+ 4. Make the terminal text big (Ctrl + Shift + "+") so sir can read it.
+
+ 5. Close heavy apps (browser tabs, VMs): they steal cores from the MPI runs.
+
+
+-----------------------------------------------------------------------------
+ B. TIME NEEDED  (measured on this laptop, on charger, 7 Dec 2026)
+-----------------------------------------------------------------------------
+ Step                                              machine time
+ 0  check machine (CPU, cores, power, MPI, perf)        ~1 s
+ 1  build all 4 programs from source (make)            ~10 s
+ 2  G_toy hand-checkable graph                           ~3 s
+ 3  baseline vs parallel, same input, validated        ~75 s
+ 4  real graph: SNAP Amazon                              ~4 s
+ 5  profiling: perf hotspots + MPI time                 ~30 s
+ 6  thread scaling 1..16 threads                        ~47 s
+ 7  correctness matrix (145 runs)                      ~100 s
+ 8  open figures, report, slides                         ~2 s
+ ------------------------------------------------------------------
+ All steps (make demo)          about 4.5 min of running
+ Must-show (make demo-quick)    about 2 min of running
+ With your explanations         plan 10-15 min for make demo,
+                                     6-8 min for make demo-quick
+ If time is short: run   make demo STEPS="1 2 3 5"   (~2 min running).
+
+
+-----------------------------------------------------------------------------
+ C. THE STEPS: WHAT RUNS AND WHAT TO SAY
+-----------------------------------------------------------------------------
+
+ STEP 0  Check the machine                         (rubric F1)
+   Runs:  lscpu, AC power, mpirun --version, perf permission
+   Say:   "One laptop, i7-13850HX: 8 P-cores + 12 E-cores. MPICH, GCC.
+           It is plugged in, and perf is allowed for profiling."
+
+ STEP 1  Build from source                          (rubric F1)
+   Runs:  make clean ; make all
+   Say:   "make builds 4 programs:
+             seq_bfs        - sequential BFS, our correctness oracle
+             p16_csr_mpi    - naive 2-D MPI baseline (plain CSR)
+             p16_base_mpi   - faithful Paper 16 (sections 4.1-4.5)
+             p16_opt_hybrid - Paper 16 + our extensions (flags)
+           -O3 -march=native, MPI + OpenMP, no warnings."
+
+ STEP 2  Hand-checkable graph G_toy                 (rubric C1)
+   Runs:  seq_bfs --mode toy --verbose, then base and opt on a 2x2 grid
+   Expect: from root 0: L0 {0}  L1 {1,2,3,4}  L2 {5,6,7}  L3 {8},
+           {9,10,11} unreached (level -1)  ->  [PASS] ... PASS=11 FAIL=0
+   Say:   "12 vertices, 18 edges, 3 components. We worked these levels out
+           by hand; the program prints the same levels and parents. The MPI
+           versions on 4 ranks pass all 11 non-isolated roots."
+   Tip:   be ready to draw G_toy on the board (edges in data/test/g_toy.txt).
+
+ STEP 3  Baseline vs parallel on the SAME input     (rubric F2, C2)
+   Runs:  R-MAT scale 20 (1 M vertices, 15.7 M edges), same 16 roots,
+          validation ON, for all four programs
+   Expect (on charger):
+          seq_bfs                         ~25 ms    PASS=16 FAIL=0
+          p16_csr_mpi    4x4 x 1 thread   ~85 ms    PASS=16 FAIL=0
+          p16_base_mpi   2x2 x 4 threads  ~12 ms    PASS=16 FAIL=0
+          p16_opt_hybrid 2x2 x 4 --all    ~10 ms    PASS=16 FAIL=0
+   Say:   "Same graph, same roots. Validate means the 5 Graph500 rules
+           plus every vertex depth equal to the sequential BFS, so all
+           versions give the same answer. The naive MPI baseline is slower
+           than sequential because it all-reduces the whole parent array
+           every level. Paper 16's 2-D communication is ~7x faster than it,
+           and our extensions are faster again."
+   (Times vary +-20 % run to run; the PASS lines are what matter.)
+
+ STEP 4  Real graph (SNAP com-Amazon)               (rubric F2)
+   Expect: seq ~19 ms  vs  opt --all 1 rank x 16 threads ~8 ms, both PASS
+   Say:   "Also correct and faster on a real network, ~2.4x here
+           (5.0x in the report's full benchmark)."
+   Note:  SNAP data is only on this laptop (not in the ZIP); if missing the
+          step says "skipped".
+
+ STEP 5  Profiling with perf                        (rubric F3, D2)
+   Runs:  perf record on seq_bfs, perf report by function and by source line;
+          PMPI timer on p16_csr_mpi; then the saved full profile summary
+   Expect: seq_bfs_top_down is the top function (~50 % of cycles);
+           hottest lines seq_bfs.cpp:36-38 (the inner neighbour loop);
+           p16_csr_mpi: parent_cand Allreduce ~1.67 s of ~2.6 s (~64 %)
+   Say:   "perf shows the sequential baseline spends its time in this
+           3-line loop: reading neighbours and checking parent[v] at random
+           addresses. IPC is under 1, so it waits on memory, not compute.
+           In the MPI baseline two thirds of the time is ONE MPI_Allreduce
+           of the whole parent array at line 218, every level. That is
+           exactly what Paper 16's design removes.
+           The Roofline (summary at the end): all codes are under the
+           memory-bandwidth roof; our best run reaches 59 % of it."
+   If perf is blocked: the step still prints the saved profile summary
+   (results/final/profile/summary.txt). Fix: command A.3, re-run step 5.
+
+ STEP 6  Thread scaling                             (rubric D3)
+   Runs:  seq_bfs, then p16_opt_hybrid --all with 1, 2, 4, 8, 16 threads
+   Expect: seq ~23 ms;  1 thr ~17 ms, 2 ~12, 4 ~9, 8 ~7.7, 16 ~7.7 ms
+           (about 3x over sequential at 8 threads, then flat)
+   Say:   "Speed-up grows to about 8 threads, then flattens: only 8 cores
+           are fast P-cores, and BFS is memory-bound, so extra threads share
+           the same ~38 GB/s memory bandwidth (report section 6.10)."
+
+ STEP 7  Correctness matrix                         (rubric C2, C3)
+   Runs:  tests/run_tests.sh quick: 4 graphs x 3 grids x 12 variants
+   Expect: every line PASS, summary with 0 failed
+   Say:   "Includes isolated vertices, 5 separate components, a lattice
+           and non-square grids. The full matrix has 385 runs, plus 64
+           large-graph and 35 real-graph runs: 484 runs, 0 failures."
+
+ STEP 8  Show results                               (rubric E, F3)
+   Opens: report/fig/roofline.png, report/fig/graph_suite.png,
+          report/report.pdf, slides/final_slides.pdf
+
+
+-----------------------------------------------------------------------------
+ D. SINGLE COMMANDS (if sir asks for something specific)
+-----------------------------------------------------------------------------
+ Build only ............... make all
+ Hand graph ............... ./seq_bfs --mode toy --verbose
+ Any program, any grid .... OMP_NUM_THREADS=4 mpirun -n 4 ./p16_opt_hybrid --grid 2x2 --scale 20 --all
+ Phase breakdown .......... OMP_NUM_THREADS=4 mpirun -n 4 ./p16_opt_hybrid --grid 2x2 --scale 20 --all --profile
+ Friend's 4x4 run ......... OMP_NUM_THREADS=1 mpirun -n 16 ./p16_csr_mpi --grid 4x4 --scale 18
+ One extension off/on ..... add or remove --simd / --nonblocking / --adaptive / --sparse ...
+ G_toy on every program ... bash tests/g_toy_check.sh
+ Full profile (6 min) ..... make profile
+ Program help ............. ./seq_bfs --help
+
+ Rule: ranks (-n) must equal R x C of --grid, and ranks x threads <= 16.
+
+
+-----------------------------------------------------------------------------
+ E. IF SOMETHING GOES WRONG
+-----------------------------------------------------------------------------
+ "fatal: not a git repository" / "No rule to make target"
+      -> you are in the wrong folder: cd ~/Documents/"PDC project"/PDC_D_ITZ16
+ "perf_event_paranoid" / "No permission" in step 5
+      -> sudo sysctl kernel.perf_event_paranoid=1 kernel.kptr_restrict=0
+ Times much slower than above
+      -> charger unplugged, or another program is busy (close it)
+ "There are not enough slots" from mpirun
+      -> -n is bigger than the grid or the cores; use -n = R x C
+ A step hangs (> 2 minutes)
+      -> Ctrl+C, then run that step alone: make demo STEPS="3"
+ Window does not open in step 8
+      -> open the files from the file manager (report/, slides/)
+=============================================================================

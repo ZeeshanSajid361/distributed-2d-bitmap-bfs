@@ -1,6 +1,14 @@
 # Demo instructions (live demo / viva)
 
-No hosted demo; the demo is run live from this folder:
+No hosted demo; the demo is run live from this folder.
+Step-by-step guide with timings and talking points: [DEMO_GUIDE.txt](DEMO_GUIDE.txt).
+
+```bash
+make demo          # whole demo, steps 0-8, pauses between steps (~4.5 min of running)
+make demo-quick    # steps 0-5: build, G_toy, baseline vs parallel, profiling (~2 min)
+```
+
+Individual commands:
 
 ```bash
 make all                                   # build 4 executables

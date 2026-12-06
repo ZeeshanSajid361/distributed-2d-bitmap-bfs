@@ -93,6 +93,8 @@ off for ablation: `--no-reorder`, `--reorder-plain`, `--no-hublb`, `--bu-allredu
 
 ## 4. Run
 
+Live demo: `make demo` (steps with pauses; guide and timings in [DEMO_GUIDE.txt](DEMO_GUIDE.txt)).
+
 ```bash
 ./seq_bfs --mode toy --verbose                       # 12-vertex G_toy: levels + parents
 ./seq_bfs --mode rmat --scale 20

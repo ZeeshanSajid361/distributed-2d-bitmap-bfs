@@ -26,7 +26,7 @@ ENGINE_HDRS = $(COMMON_HDRS) src/include/driver.hpp src/include/bfs2d.hpp \
               src/include/dist_common.hpp src/include/bitmap_csr.hpp
 
 .PHONY: all help toy test test-full test-mini validate validate-snap \
-        bench profile plots report clean distclean
+        bench profile demo demo-quick plots report clean distclean
 
 all: $(TARGETS)
 
@@ -42,6 +42,8 @@ help:
 	@echo "  make validate-snap   every SNAP graph in data/snap/"
 	@echo "Experiments"
 	@echo "  make bench           benchmark suite E1-E10 -> results/final/E*.csv"
+	@echo "  make demo            live demo, steps 0-8 with pauses (make demo STEPS=\"2 3\")"
+	@echo "  make demo-quick      demo steps 0-5 only (about 2 min of running)"
 	@echo "  make profile         perf hotspots + STREAM + Roofline -> results/final/profile/"
 	@echo "  make plots           figures -> report/fig/"
 	@echo "  make report          report/report.pdf from report/report.md"
@@ -80,6 +82,12 @@ validate-snap: all
 
 bench: all
 	bash scripts/bench.sh
+
+demo:
+	bash scripts/demo.sh $(STEPS)
+
+demo-quick:
+	bash scripts/demo.sh 0 1 2 3 4 5
 
 profile: all
 	bash scripts/profile.sh
