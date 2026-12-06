@@ -10,8 +10,9 @@
 # =============================================================================
 cd "$(dirname "$0")/.."
 make -s all || exit 1
+./seq_bfs --help >/dev/null || exit 1
 echo "--- [1] seq_bfs: printed levels/parents for roots 0, 8, 9 ---"
-./seq_bfs --mode toy --verbose
+./seq_bfs --mode toy --verbose || exit 1
 for v in "p16_csr_mpi" "p16_base_mpi" "p16_opt_hybrid --all"; do
   for grid in 1x1 2x2 2x4; do
     R=${grid%x*}; C=${grid#*x}
