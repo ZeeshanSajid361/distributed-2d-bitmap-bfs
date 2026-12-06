@@ -42,6 +42,7 @@ They are reproduced by `make bench`; raw CSVs are in [`results/final/`](results/
 * **`--shuffle`** cuts LiveJournal imbalance wait 3–5× and is 13–23 % faster (E10).
 * **Road networks** need about 640 levels per BFS. Their per-level synchronisation, not bandwidth, sets the floor (report §6.8).
 * **Non-blocking overlap** gives nothing over shared memory. With forced TCP it saves 8 % (report §6.7).
+* **Profiling (perf):** BFS is memory-bound. IPC is below 1, and the best run reaches 59 % of the STREAM bandwidth roof. In the naive `p16_csr_mpi`, 63–65 % of the time is one `MPI_Allreduce` of n ints per level (`p16_csr_mpi.cpp:218`), which Paper 16's 2-D communication removes (report §6.9–6.10).
 
 ![Speed-up over sequential BFS on eight graphs](report/fig/graph_suite.png)
 
@@ -187,7 +188,11 @@ make bench                         # E1-E10 -> results/final/E*.csv + results/fi
 SCALE=20 ROOTS=32 bash scripts/bench.sh E5 E9   # selected experiments
 make plots                         # report/fig/*.png
 make report                        # report/report.pdf
+make profile                       # perf hotspots + STREAM + Roofline -> results/final/profile/
 ```
+
+`make profile` needs `perf` and, as a normal user, `sudo sysctl kernel.perf_event_paranoid=1 kernel.kptr_restrict=0`.
+It writes `perf report` hot functions and source lines, BFS-only `perf stat` counters, the MPI-time split of `p16_csr_mpi` and `roofline.csv`.
 
 | Exp | Question |
 |---|---|
@@ -199,15 +204,17 @@ make report                        # report/report.pdf
 | E7 | memory audit on a 4×4 grid: Bitmap-CSR vs CSR, cost of SRC/DST(Orig) |
 | E8 | phase breakdown: compute / overlapped / exposed communication / imbalance |
 | E9 | does overlap help? shared memory vs forced TCP transport |
+| profile | `perf record`/`stat` hotspots of `seq_bfs` and `p16_csr_mpi`, STREAM bandwidth, Roofline |
 
 ## 8. Repository layout
 
 ```
 src/                 4 executables (thin mains) + include/ (engine, see docs/DESIGN.md)
 tests/               correctness matrix, large-graph and SNAP validation, G_toy check
-scripts/             bench.sh, make_plots.py, md2pdf.py, gen_test_graphs.py, update_slides.py
+scripts/             bench.sh, profile.sh (+ pmpi_time.c, stream_triad.c, profile_summary.py),
+                     make_plots.py, md2pdf.py, gen_test_graphs.py, update_slides.py
 data/test/           test graphs        data/snap/   downloaded SNAP graphs (git-ignored)
-results/final/       E*.csv, logs/, tests.log, validate_*.log, system.txt
+results/final/       E*.csv, logs/, profile/ (perf + Roofline), tests.log, validate_*.log, system.txt
 report/  slides/     report (md + pdf + fig/), slides (pptx + pdf)
 docs/                DESIGN.md, MPI_RING_DESIGN.md, TESTING.md, PROPOSAL_COMPLIANCE.md
 ```

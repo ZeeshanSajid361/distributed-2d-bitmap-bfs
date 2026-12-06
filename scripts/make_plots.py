@@ -383,9 +383,73 @@ def fig_shuffle():
     save(fig, "shuffle.png")
 
 
+# ---------------------------------------------------------------- profile: Roofline + MPI share
+def fig_roofline():
+    """Left: graph Roofline (TEPS vs traversed edges per DRAM byte) with the STREAM
+    roofs; right: share of p16_csr_mpi BFS time inside each MPI call (PMPI)."""
+    import re
+    prof = os.path.join(RES, "profile")
+    with open(os.path.join(prof, "roofline.csv")) as f:
+        pts = list(csv.DictReader(f))
+    st = open(os.path.join(prof, "stream.txt")).read()
+    bw = {int(m.group(1)): float(m.group(2))
+          for m in re.finditer(r"threads=(\d+) triad=([0-9.]+)", st)}
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.4, 2.8), gridspec_kw={"width_ratios": [1.25, 1]})
+
+    x = [0.01, 1.0]
+    for gbs, lab, ls in ((max(bw.values()), f"DRAM roof, all cores ({max(bw.values()):.1f} GB/s)", "-"),
+                         (bw[1], f"DRAM roof, 1 core ({bw[1]:.1f} GB/s)", "--")):
+        a.plot(x, [v * gbs for v in x], ls, color=TEXT2, lw=1.2, label=lab)
+    style = {"seq top-down": (GREY, "v"), "seq hybrid": (GREY, "o"),
+             "p16_base_mpi 1x1x16": (BLUE, "s"), "p16_opt_hybrid --all 1x1x16": (ORANGE, "D")}
+    short = {"seq top-down": "seq top-down", "seq hybrid": "seq hybrid",
+             "p16_base_mpi 1x1x16": "base, 16 thr", "p16_opt_hybrid --all 1x1x16": "opt --all, 16 thr"}
+    for p in pts:
+        col, mk = style.get(p["code"], (TEXT, "o"))
+        ai, g = float(p["ai_edges_per_byte"]), float(p["teps"]) / 1e9
+        a.plot(ai, g, mk, color=col, ms=7, mec="white", mew=1.2, zorder=3)
+        left = "base" in p["code"]                       # keep the two 16-thread labels apart
+        dy = -10 if "top-down" in p["code"] else (0 if left else 9)
+        a.annotate(f"{short.get(p['code'], p['code'])} ({float(p['pct_of_roof']):.0f}% of roof)", (ai, g),
+                   xytext=(-7 if left else 7, dy), textcoords="offset points", fontsize=7.5,
+                   color=TEXT, va="center", ha="right" if left else "left")
+    a.set(xscale="log", yscale="log", xlim=(0.01, 1.0), ylim=(0.05, 40),
+          xlabel="arithmetic intensity (traversed edges / DRAM byte)",
+          ylabel="GTEPS (log)", title="Roofline, R-MAT 20 (measured with perf)")
+    plain_log(a, [0.01, 0.03, 0.1, 0.3, 1], axis="x")
+    plain_log(a, [0.1, 0.3, 1, 3, 10, 30])
+    a.legend(loc="upper left", fontsize=7)
+
+    t = open(os.path.join(prof, "csr_pmpi.txt")).read()
+    mean = float(re.search(r"Mean time *: *([0-9.]+)", t).group(1))
+    roots = int(re.search(r"Roots *: *(\d+)", t).group(1))
+    bmp, par, gat = map(float, re.search(r"next_bmp\(BOR\)=([0-9.]+) +Allreduce parent_cand\(MAX,n ints\)="
+                                         r"([0-9.]+) +final gather=([0-9.]+)", t).groups())
+    tot = mean * roots
+    parts = [("Allreduce of n-int parents\n(p16_csr_mpi.cpp:218)", par, MAGENTA),
+             ("Allreduce of frontier bitmap\n(line 214)", bmp, YELLOW),
+             ("final parent gather", gat, AQUA),
+             ("BFS compute + other", max(tot - par - bmp - gat, 0), GREY)]
+    left = 0
+    for lab, v, col in parts:
+        pc = 100 * v / tot
+        b.barh(0, pc, left=left, color=col, height=0.5, edgecolor="white", linewidth=2)
+        if pc > 6:
+            b.text(left + pc / 2, 0, f"{pc:.0f}%", ha="center", va="center", fontsize=8, color=TEXT)
+        left += pc
+    for i, (lab, v, col) in enumerate(parts):
+        b.plot([], [], "s", color=col, label=f"{lab}: {100 * v / tot:.0f}%")
+    b.set(xlim=(0, 100), ylim=(-0.5, 2.2), yticks=[], xlabel="% of BFS time (max over 16 ranks)",
+          title="p16_csr_mpi 4x4: where time goes")
+    b.legend(loc="upper center", fontsize=6.8, ncol=1)
+    b.grid(axis="y", visible=False)
+    fig.tight_layout()
+    save(fig, "roofline.png")
+
+
 if __name__ == "__main__":
     for f in (fig_threads, fig_grids, fig_strong_weak, fig_ablation, fig_suite,
-              fig_memory, fig_phases, fig_overlap, fig_shuffle):
+              fig_memory, fig_phases, fig_overlap, fig_shuffle, fig_roofline):
         try:
             f()
         except Exception as e:      # one broken CSV must not hide the others

@@ -16,6 +16,10 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
   round-robin over the ring segments to keep the ring balanced (`--reorder-plain` = plain sort).
 - **Paper 16 §4.5 edge-range load balancing** of hub rows (≥ 1000 edges → 512-edge tasks).
 - **Beamer edge-count switching** (`m_f > m_u / α`), the rule Paper 16 uses.
+- **Baseline profiling and Roofline** (`make profile`, `scripts/profile.sh`): `perf record` hot
+  functions and source lines of `seq_bfs` and `p16_csr_mpi`, BFS-only `perf stat` counters,
+  a PMPI interposer (`scripts/pmpi_time.c`) that times each MPI call, a STREAM triad
+  (`scripts/stream_triad.c`) and `results/final/profile/roofline.csv` (report §3, §6.9–6.10).
 - `--shuffle`: random vertex permutation before partitioning (Graph500 practice); cuts
   LiveJournal imbalance wait 3–5× (E10). Opt-in, because it costs locality on road graphs.
 - **Ext 5 sparse frontier**: thin levels exchange vertex IDs instead of n-bit bitmaps.

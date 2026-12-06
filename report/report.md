@@ -66,6 +66,13 @@ Excluded, as stated in the proposal (§2.1): Tofu/RDMA mapping, scale ≥ 30 and
 
 **Direction (Beamer).** Switch to bottom-up when the frontier's edges m_f exceed m_u/α (unexplored edges, α = 15), and back when n_f < n/β (β = 18). The edge test needs one 8-byte `Allreduce` per level. An earlier vertex-count approximation stayed top-down on a 5,600-vertex hub frontier and cost 13 ms on that level instead of 2.5 ms.
 
+**Theoretical analysis.**
+
+- **Work.** Sequential top-down BFS is Θ(n + m): every vertex is dequeued once and each of the 2m directed edges is examined once. Each examination is one *dependent random read* of `parent[v]`, with no arithmetic, so BFS has essentially zero flops. Its cost is memory traffic. Per edge it streams 4 B of `col_idx` and touches one 64 B line of `parent`, between 8 and 68 B. That gives an arithmetic intensity of **0.015–0.125 edges/byte**, far left of any compute ridge: BFS is memory-bound by construction (measured: 0.032, §6.10). Direction optimisation keeps Θ(n + m) in the worst case. Bottom-up stops at the first frontier parent, so it examines far fewer edges (measured: 3.5× fewer instructions, 5.9× less DRAM traffic, §6.9).
+- **Communication.** `p16_csr_mpi` all-reduces an n-int parent array and an n-bit frontier over all P ranks at *every* level: Θ(n) words per rank per level, the same for any P. More ranks therefore cannot reduce it. Paper 16's 2-D layout instead sends only discovered (v, π) pairs inside a grid column (Θ(m_f/P) words) and n/C-bit frontier slices along the row ring and column gathers. That is **Θ(n/R + n/C) = Θ(n/√P) bits per rank per level** on a square grid, and the parents are gathered once per BFS.
+- **Memory.** Each rank stores Θ(m/P) edges plus three n-bit bitmaps; Bitmap-CSR cuts the row index from Θ(n/R) to the non-empty rows (§6.5).
+- **Parallel limits.** Amdahl's law bounds speedup by the serial fraction. For BFS the shared resource is memory bandwidth, and the Roofline (§6.10) gives the real ceiling: bandwidth roof × intensity.
+
 ## 4. Correctness
 
 Validation is on by default (untimed, rank 0, every root). It checks the five Graph500 rules on the *original* graph, plus **rule 6: every depth equals an independent sequential BFS, and unreachable vertices have π = −1**. Parents may legally differ between valid trees; depths may not.
@@ -85,7 +92,7 @@ Non-square grids, 3×3 (uneven segments) and `--chunks 3` (uneven chunks) are in
 
 **Software.** Linux 7.2, GCC 16.2 `-O3 -march=native`, MPICH 5.0.2 (ch4:ucx, shared memory).
 
-**Method.** All executables share 32 seeded non-isolated roots. We report the **median** kernel time: barrier, then BFS, then parents on rank 0, taking the slowest rank. Construction and validation are excluded. TEPS is the Graph500 harmonic mean. S(P) = T_seq / T(P) with T_seq from `seq_bfs` (direction-optimizing), and E(P) = S(P)/P. Ranks × threads ≤ 16. Every number is reproduced by `make bench` (E1–E10) and stored in `results/final/`.
+**Method.** All executables share 32 seeded non-isolated roots. We report the **median** kernel time: barrier, then BFS, then parents on rank 0, taking the slowest rank. Construction and validation are excluded. TEPS is the Graph500 harmonic mean. Profiling uses Linux `perf` 7.2 (record, report, stat) and a PMPI interposer; bandwidth is a STREAM triad (`make profile`, §6.9–6.10). S(P) = T_seq / T(P) with T_seq from `seq_bfs` (direction-optimizing), and E(P) = S(P)/P. Ranks × threads ≤ 16. Every number is reproduced by `make bench` (E1–E10) and stored in `results/final/`.
 
 ## 6. Results
 
@@ -223,17 +230,70 @@ R-MAT needs about 7 levels with frontiers of hundreds of thousands of vertices, 
 
 `--sparse` replaces the n-bit frontier exchange with a vertex-ID list on thin levels. That halves the time (roadNet-CA 136.7 → 64.6 ms), but the remaining ~640 synchronisations are inherent to level-synchronous BFS. Beating sequential here needs fewer synchronisations (asynchronous or level-coalescing BFS), which is outside Paper 16's design. The paper evaluates only Kronecker graphs.
 
+### 6.9 Baseline profiling with perf: hotspots
+
+`make profile` (`scripts/profile.sh`) builds the baselines with the same `-O3` flags plus `-g -fno-omit-frame-pointer`. It runs `perf record` and `perf report --sort srcline` on R-MAT 20. For counters it runs `perf stat` twice, with 1 root and with 257 roots, and takes the difference, so the counts cover the BFS only and not graph generation. The 1-thread runs are pinned to one P-core. Raw output is in `results/final/profile/`.
+
+**`seq_bfs` (top-down, 116 ms per BFS):**
+
+- `seq_bfs_top_down` takes 62 % of all cycles; graph generation takes the rest.
+- **98 % of the function's samples are the 3-line neighbour loop, `seq_bfs.cpp:36–38`:**
+    - line 37 (`v = col_idx[i]`): 30.7 %;
+    - the `std::vector` reads inlined into these lines (`stl_vector.h:1254`: `row_ptr`, `col_idx`, `parent`): 18.7 %;
+    - the loop bound on line 36: 9.4 %;
+    - the `parent[v] < 0` test on line 38: 1.6 %.
+- Sampling skid charges a load's stall to the next instruction, so the cost of the `parent[v]` misses shows up on lines 37–38 and the inlined reads.
+- Counters: **IPC 0.90** (a P-core can retire 4–6 per cycle), 23.8 % LLC miss rate, 21.9 instructions and 32 B of DRAM traffic per edge.
+- So the core spends most cycles waiting for random `parent[v]` loads.
+
+**`seq_bfs` hybrid (24.7 ms):**
+
+- The hot lines move to the top-down `parent[v]` check (`seq_bfs.cpp:92`) and to `bitmap_test`/`bitmap_set` (`avx2_bitmap.hpp:13–14`) in the bottom-up loop (lines 103–107).
+- Instructions per edge fall 3.5× (21.9 → 6.3) and DRAM traffic falls 5.9× (484 → 82 MB per BFS). Beamer's switch removes work rather than speeding it up.
+
+**`p16_csr_mpi` (4×4, 16 ranks, about 100 ms per BFS):**
+
+- On the P-cores only **4 %** of cycles are in the program. 71 % are in the kernel (`entry_SYSCALL_64`, `__schedule`, `_copy_to_iter`), 13 % in `libmpich` and 6 % in `libc` `sched_yield`: ranks spin and copy inside MPI collectives.
+- A PMPI interposer (`scripts/pmpi_time.c`, the same technique mpiP uses) times every MPI call. **63–65 % of BFS time is the `MPI_Allreduce` of the n-int `parent_cand` array at `p16_csr_mpi.cpp:218`**. Another 13–15 % is the frontier-bitmap `Allreduce` (line 214) and 8–9 % the final gather, so **85–89 % of the time is communication**.
+
+This is exactly the Θ(n)-per-level traffic of §3. It is what Paper 16's design removes: one column `Alltoallv` of discovered pairs, a row ring of bitmap slices, and parents once per BFS. That is why `p16_base_mpi` is 3.4–7.2× faster than `p16_csr_mpi` on the same grids (E2).
+
+### 6.10 Roofline and hardware limits
+
+![](fig/roofline.png)
+
+**Roof.** A STREAM triad gives the memory bandwidth: **15.3 GB/s on one core and 37.8 GB/s peak** (16 threads). Bandwidth grows only 2.5× from 1 to 16 threads. The roof for a code is that bandwidth × its measured intensity (traversed edges per DRAM byte, from `perf stat` LLC misses × 64 B).
+
+| Code (R-MAT 20) | Edges / DRAM byte | Roof (GTEPS) | Measured (GTEPS) | % of roof | IPC |
+|---|---|---|---|---|---|
+| seq top-down, 1 core | 0.032 | 0.50 | 0.13 | 27 % | 0.90 |
+| seq hybrid, 1 core | 0.191 | 2.92 | 0.60 | 20 % | 0.91 |
+| `p16_base_mpi` 1×1 × 16 | 0.080 | 3.03 | 1.24 | 41 % | 0.74 |
+| `p16_opt_hybrid --all` 1×1 × 16 | 0.089 | 3.35 | 1.96 | 59 % | 0.78 |
+
+**Interpretation:**
+
+- **All points sit under the bandwidth roof, and IPC is below 1.** Compute is not the limit; memory is.
+- **One thread is latency-bound, not bandwidth-bound.** It uses only 3–4 GB/s of its 15.3 GB/s, because each `parent[v]` miss must return before the next dependent load issues.
+- **Threads add memory-level parallelism.** They overlap misses until the shared memory system fills: 16 threads move 15.5 GB/s (base) and 22.2 GB/s (`--all`), 41–59 % of the roof.
+- **The extensions use the bandwidth better.** `--all` raises intensity by only 11 %, but achieved bandwidth by 43 % (41 → 59 % of the roof).
+- **Amdahl / Karp–Flatt.** On E1 the base reaches S(16) = 3.34 over its own 1-thread run. The Karp–Flatt serial fraction e = (1/S − 1/p)/(1 − 1/p) is 0.25, which Amdahl would read as a 4× cap. But e *falls* as p grows (0.67 at p = 2, 0.25 at p = 16), so this is not a fixed serial fraction. It is the bandwidth ceiling plus slower E-cores, as the Roofline shows.
+- **What would help.** Higher speed needs either fewer bytes per edge (compression and better locality: Bitmap-CSR, reordering) or more bandwidth. Adding nodes adds both, which is Paper 16's setting.
+
 ## 7. Conclusion
 
 We built every Paper 16 technique (§4.1–4.5) on commodity MPI + OpenMP with true distributed memory, and proved it exact on 484 configurations against a plain BFS.
 
 **Extensions:**
+
 - They make BFS up to **3.8× faster than a tuned sequential BFS** on one node (2.9 GTEPS).
 - On real graphs they reach up to **5.0×**.
 
 **Paper 16's 2-D communication** beats a naive 2-D scheme 3.4–7.2×.
 
 **Measured limits:**
+
+- BFS is memory-bound: perf shows IPC < 1, and the best run reaches 59 % of the STREAM bandwidth roof (§6.10).
 - Overlap needs a real network to pay.
 - Real graphs need a vertex permutation for load balance.
 - High-diameter graphs need fewer synchronisations, not faster ones.
@@ -253,6 +313,7 @@ Multi-node runs are the natural next step: there the ring overlap, the 2-D parti
 **Tools and AI disclosure.** We used GCC 16.2, MPICH 5.0.2, Python, matplotlib and WeasyPrint. AI assistants (Claude) were used for literature synthesis, code review, debugging help and editing. All measurements are our own (`make bench`). Every member reviewed and can explain the code.
 
 **Contributions.**
+
 - **Irtaza:** R-MAT generator, SNAP loader, MPI grid and communicators, distribution, Alltoallv, ring, Ext 1.
 - **Zeeshan:** Bitmap-CSR, reordering and SRC/DST(Orig), density gate, Ext 2, memory audit.
 - **Taha:** OpenMP kernels and hub balancing, Ext 3a, validator, tests and benchmarks.

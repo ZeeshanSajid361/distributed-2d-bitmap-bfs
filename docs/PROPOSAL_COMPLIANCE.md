@@ -58,6 +58,7 @@ Legend: ✅ done as proposed · ⚠️ done, with a stated deviation · ❌ excl
 | 4.9 | **Ablation** of every extension | ✅ | E5 (+ Paper 16 features switched off one at a time) | |
 | 4.10 | **Per-rank memory audit** incl. DST(Orig) overhead; CSR vs Bitmap-CSR | ✅ | `Mem/rank`, `Index sum` lines; E7 | `report/fig/memory.png` |
 | 4.11 | **Four diagnostic phases** (compute, overlapped comm, exposed comm, barrier/imbalance) | ✅ | `PhaseTimes` + `--profile`; E8 | `report/fig/phases.png` |
+| 4.12 | Extra (course rubric D2/D4): **perf hotspot profiling** of the baselines and a **measured Roofline** | ✅ (not in proposal) | `scripts/profile.sh`: `perf record`/`report --sort srcline`, BFS-only `perf stat`, PMPI timing, STREAM | `results/final/profile/`; report §6.9–6.10, `report/fig/roofline.png` |
 
 ## 5. Packaging (Phase 5)
 

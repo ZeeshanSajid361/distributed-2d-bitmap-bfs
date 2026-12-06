@@ -242,6 +242,17 @@ def build_spec():
     ], 16)
     S.append(dict(els=els + b))
 
+    # 6 profiling + roofline
+    els = title("Profiling with perf: where the time really goes",
+                "R-MAT 20 · perf record / report --sort srcline / perf stat (BFS only) · PMPI timing · STREAM triad")
+    els += figure("roofline.png", 0.6, 1.7, 8.3)
+    b, _ = bullets(9.2, 1.8, 3.6, [
+        ("seq_bfs hotspot:", "98 % of BFS samples in the 3-line neighbour loop, seq_bfs.cpp:36–38; IPC 0.90, 24 % LLC misses: waiting on random parent[v] loads"),
+        ("p16_csr_mpi hotspot:", "63–65 % of time in ONE MPI_Allreduce of n ints per level (line 218); 85–89 % is MPI. Paper 16's 2-D exchange removes it"),
+        ("Roofline:", "every code is under the 37.8 GB/s DRAM roof; --all reaches 59 % of it. Memory-bound, not compute-bound"),
+    ], 13, gap=0.18)
+    S.append(dict(els=els + b))
+
     # 6 thread scaling
     els = title("One node, more threads", "R-MAT scale 20 (1 M vertices, 15.7 M edges), 1 MPI rank, 32 roots")
     els += figure("thread_scaling.png", 0.6, 1.75, 8.3)
@@ -275,7 +286,7 @@ def build_spec():
     els += figure("graph_suite.png", 0.6, 1.7, 8.3)
     b, _ = bullets(9.2, 1.85, 3.6, [
         ("Scale-free graphs", "(R-MAT, LiveJournal, web-Google): few levels with huge frontiers, the case Paper 16 was built for"),
-        ("Road networks:", "hundreds of levels with tiny frontiers: every level pays a full synchronisation (slide 12)"),
+        ("Road networks:", "hundreds of levels with tiny frontiers: every level pays a full synchronisation (slide 13)"),
     ], 15, gap=0.25)
     S.append(dict(els=els + b))
 
