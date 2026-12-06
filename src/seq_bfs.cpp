@@ -243,6 +243,12 @@ int main(int argc, char* argv[]) {
         else if (arg == "--top-down")                hybrid      = false;
         else if (arg == "--no-validate")             validate    = false;
         else if (arg == "--verbose")                 verbose     = true;
+        else if (arg == "--help" || arg == "-h") {
+            std::cout << "Usage: seq_bfs [--mode toy|rmat|snap|bench] [--graph <file>]\n"
+                      << "               [--scale S] [--edgefactor E] [--roots R]\n"
+                      << "               [--top-down] [--no-validate] [--verbose]\n";
+            return 0;
+        }
     }
 
     if (mode == "toy") {
