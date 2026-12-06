@@ -66,7 +66,7 @@ Legend: ✅ done as proposed · ⚠️ done, with a stated deviation · ❌ excl
 |---|---|---|---|
 | 5.1 | `README.md` (build, run, dependencies, expected output) | ✅ | `README.md` |
 | 5.2 | 5–6 page report | ✅ | `report/report.pdf` |
-| 5.3 | Final slides | ✅ | `slides/final_slides.pptx` (+ PDF) |
+| 5.3 | Final slides | ✅ | `slides/final_slides.pptx` (+ PDF): 7-slide talk (guide: 5–7); `slides/backup_slides_full.*`: 14-slide backup for questions |
 | 5.4 | Demo | ✅ | `demo-links.md` |
 | 5.5 | `PDC_D_<GroupName>.zip` (code, README, report, slides, demo) | ✅ | built with `git archive`, no binaries or downloaded data |
 

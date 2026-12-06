@@ -20,7 +20,7 @@ deduplication, and a sparse frontier.
 | Zeeshan Sajid | 23i-0779 | Bitmap-CSR, degree reordering + SRC/DST(Orig), density gate, Ext 2 AVX2 kernels, memory audit |
 | Taha Yousuf | 23i-0744 | OpenMP kernels + hub load balancing, Ext 3 adaptive controller, validator, tests, benchmarks |
 
-📄 [Report](report/report.pdf) · 📊 [Slides](slides/final_slides.pptx) ([PDF](slides/final_slides.pdf)) ·
+📄 [Report](report/report.pdf) · 📊 [Slides, 7](slides/final_slides.pptx) ([PDF](slides/final_slides.pdf)) · [backup deck, 14](slides/backup_slides_full.pdf) ·
 🧭 [Design](docs/DESIGN.md) · 🔄 [MPI Ring (Ext 1)](docs/MPI_RING_DESIGN.md) · ✅ [Testing](docs/TESTING.md) · 📋 [Proposal compliance](docs/PROPOSAL_COMPLIANCE.md) · 📝 [Changelog](CHANGELOG.md)
 
 ---
@@ -215,7 +215,7 @@ scripts/             bench.sh, profile.sh (+ pmpi_time.c, stream_triad.c, profil
                      make_plots.py, md2pdf.py, gen_test_graphs.py, update_slides.py
 data/test/           test graphs        data/snap/   downloaded SNAP graphs (git-ignored)
 results/final/       E*.csv, logs/, profile/ (perf + Roofline), tests.log, validate_*.log, system.txt
-report/  slides/     report (md + pdf + fig/), slides (pptx + pdf)
+report/  slides/     report (md + pdf + fig/), 7-slide talk + 14-slide backup (pptx + pdf)
 docs/                DESIGN.md, MPI_RING_DESIGN.md, TESTING.md, PROPOSAL_COMPLIANCE.md
 ```
 

@@ -253,7 +253,7 @@ def build_spec():
     ], 13, gap=0.18)
     S.append(dict(els=els + b))
 
-    # 6 thread scaling
+    # 7 thread scaling
     els = title("One node, more threads", "R-MAT scale 20 (1 M vertices, 15.7 M edges), 1 MPI rank, 32 roots")
     els += figure("thread_scaling.png", 0.6, 1.75, 8.3)
     sp = ratio(seq20, opt_best_t[0])
@@ -264,13 +264,13 @@ def build_spec():
     ], 15, gap=0.25)
     S.append(dict(els=els + b))
 
-    # 7 strong / weak
+    # 8 strong / weak
     els = title("Strong and weak scaling over MPI ranks", "1 thread per rank; S(P) = T_seq / T(P), E(P) = S(P) / P")
     els += figure("strong_weak_scaling.png", 0.6, 1.75, 12.1)
     b, _ = bullets(0.6, 6.0, 12.1, [("One shared-memory node:", "extra ranks add messages, not bandwidth, so efficiency falls; the 2-D scheme keeps per-rank memory at O(n/R + m/P).")], 15)
     S.append(dict(els=els + b))
 
-    # 8 ablation
+    # 9 ablation
     els = title("Ablation: what each piece buys", "2×2 ranks × 4 threads, R-MAT 20, median of 3 runs · blue: Paper 16 features off · orange: ours on")
     els += figure("ablation.png", 0.6, 1.7, 8.0)
     b, _ = bullets(8.9, 1.85, 3.9, [
@@ -281,22 +281,22 @@ def build_spec():
     ], 15, gap=0.25)
     S.append(dict(els=els + b))
 
-    # 9 graph suite
+    # 10 graph suite
     els = title("Eight graphs: where 2-D BFS shines", "speedup over seq_bfs (median of 32 roots); 2×2 ranks × 4 threads and 1 rank × 16 threads")
     els += figure("graph_suite.png", 0.6, 1.7, 8.3)
     b, _ = bullets(9.2, 1.85, 3.6, [
         ("Scale-free graphs", "(R-MAT, LiveJournal, web-Google): few levels with huge frontiers, the case Paper 16 was built for"),
-        ("Road networks:", "hundreds of levels with tiny frontiers: every level pays a full synchronisation (slide 13)"),
+        ("Road networks:", "hundreds of levels with tiny frontiers, each paying a full synchronisation; Ext 5 --sparse halves their time"),
     ], 15, gap=0.25)
     S.append(dict(els=els + b))
 
-    # 10 memory
+    # 11 memory
     els = title("Memory audit: Bitmap-CSR vs CSR on a 4×4 grid", "what Paper 16 §4.1 saves, and what §4.2's original-ID arrays cost")
     els += figure("memory.png", 0.6, 1.7, 12.1)
     b, _ = bullets(0.6, 6.05, 12.1, [("Density gate:", "every block measured here is below the 93.75 % break-even, so the gate keeps Bitmap-CSR everywhere (it would switch only on very dense blocks).")], 15)
     S.append(dict(els=els + b))
 
-    # 11 overlap
+    # 12 overlap
     els = title("Why overlap gives no gain on one machine", "Ext 1 hides communication behind computation, but here there is little to hide")
     els += figure("overlap.png", 0.6, 1.7, 7.6)
     b, _ = bullets(8.5, 1.8, 4.3, [
@@ -306,7 +306,7 @@ def build_spec():
     ], 14, gap=0.22)
     S.append(dict(els=els + b))
 
-    # 12 road graphs
+    # 13 road graphs
     rpa_seq, rpa_opt = ms("E6", "seq", "roadPA"), ms("E6", "opt_all", "roadPA")
     rca_seq, rca_opt = ms("E6", "seq", "roadCA"), ms("E6", "opt_all", "roadCA")
     els = title("Why road networks are slow, and what we did", "a level-synchronous algorithm pays a fixed cost per level")
@@ -325,7 +325,7 @@ def build_spec():
     ], 15, gap=0.2)
     S.append(dict(els=els + b1 + b2))
 
-    # 13 conclusion (dark)
+    # 14 conclusion (dark)
     S.append(dict(bg=NAVY, els=[
         text(0.6, 0.5, 12.1, 0.8, "Takeaways", 36, WHITE, True, font="head"),
     ] + bullets(0.6, 1.5, 12.1, [
@@ -334,8 +334,9 @@ def build_spec():
         ("Extensions:", f"{f(ratio(t_base, t_all), '{:.1f}')}× over the faithful base at 2×2×4; best {f(sp, '{:.1f}')}× over a tuned sequential BFS."),
         ("Honest limits:", "overlap needs a real network; road graphs need fewer synchronisations, not faster ones."),
     ], 18, WHITE, gap=0.3)[0] + [
-        text(0.6, 5.7, 12.1, 0.4, "github.com/ZeeshanSajid361/distributed-2d-bitmap-bfs · make && make test && make bench", 15, TEAL, True),
-        text(0.6, 6.25, 12.1, 0.6, wrap("References: Ueno et al., DSE 2017 · Beamer et al., SC'12 and IPDPSW'13 · Yoo et al., SC'05 · Graph500 spec v3 · SNAP datasets (Leskovec & Krevl)", 12.1, 12), 12, ICE),
+        text(0.6, 5.5, 12.1, 0.4, "github.com/ZeeshanSajid361/distributed-2d-bitmap-bfs · make && make test && make bench", 15, TEAL, True),
+        text(0.6, 5.95, 12.1, 0.6, wrap("References: Ueno et al., DSE 2017 · Beamer et al., SC'12 and IPDPSW'13 · Yoo et al., SC'05 · Graph500 spec v3 · SNAP datasets (Leskovec & Krevl)", 12.1, 12), 12, ICE),
+        text(0.6, 6.5, 12.1, 0.4, wrap("AI disclosure: Claude (Anthropic) assisted with code review, debugging and editing; all code is reviewed by the group and every measurement is our own.", 12.1, 12), 12, ICE),
     ]))
     return S
 
@@ -430,9 +431,17 @@ def draw(S, pdf_path, prev_dir):
             plt.close(fig)
 
 
+# The talk deck (5-7 slides, project guide): title, paper, what we built, correctness,
+# profiling, results, takeaways. The full deck is kept as a backup for viva questions.
+MAIN = (0, 2, 3, 4, 5, 9, 13)   # 0-based indices into build_spec() (its "# n" comments are 1-based)
+
 if __name__ == "__main__":
     spec = build_spec()
     os.makedirs(OUT, exist_ok=True)
-    to_pptx(spec, os.path.join(OUT, "final_slides.pptx"))
-    draw(spec, os.path.join(OUT, "final_slides.pdf"), os.path.join(OUT, "preview"))
-    print(f"wrote slides/final_slides.pptx, slides/final_slides.pdf ({len(spec)} slides), slides/preview/")
+    main = [spec[i] for i in MAIN]
+    to_pptx(main, os.path.join(OUT, "final_slides.pptx"))
+    draw(main, os.path.join(OUT, "final_slides.pdf"), os.path.join(OUT, "preview"))
+    to_pptx(spec, os.path.join(OUT, "backup_slides_full.pptx"))
+    draw(spec, os.path.join(OUT, "backup_slides_full.pdf"), os.path.join(OUT, "preview", "backup"))
+    print(f"wrote slides/final_slides.pptx + .pdf ({len(main)} slides), "
+          f"slides/backup_slides_full.pptx + .pdf ({len(spec)} slides), slides/preview/")
